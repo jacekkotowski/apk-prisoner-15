@@ -49,7 +49,7 @@ const STUB = `window.__c=[];window.__last=localStorage.getItem('__lastjson');win
   assert.strictEqual(await txt('#ex'), 'Rest'); await pg.screenshot({ path: shot('ui_rest.png') }); await pg.clock.runFor(31000);
   assert.strictEqual(await txt('#ex'), 'Squats'); assert.strictEqual(await txt('#num'), '18'); assert.ok(!(await pg.$('#tap.pad'))); await act('minus'); await pg.screenshot({ path: shot('ui_squats.png') }); await act('done');
   // the session survives the app being closed; the message line says so
-  await pg.reload(); assert.ok((await txt('.big')).includes('Resume')); assert.strictEqual(await txt('#msg'), 'Session under way. Resume it.'); await act('resume'); assert.strictEqual(await txt('#ex'), 'Rest'); await act('skip');
+  await pg.reload(); assert.ok((await txt('.big')).includes('Resume'), 'after reload: ' + (await txt('#app')).slice(0, 300) + ' state: ' + await pg.evaluate("(localStorage.p15 || '').slice(0, 400)")); assert.strictEqual(await txt('#msg'), 'Session under way. Resume it.'); await act('resume'); assert.strictEqual(await txt('#ex'), 'Rest'); await act('skip');
   await act('done'); await act('skip'); await act('skip'); await act('finish');
   // a shortened session is recorded as work done
   assert.ok((await txt('#app')).includes('Work done') && (await txt('#app')).includes('3 of 12 sets')); await pg.screenshot({ path: shot('ui_done.png') });
