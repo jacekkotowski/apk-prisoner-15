@@ -17,7 +17,7 @@ Cue wording is ours, from general knowledge of the book's techniques, not checke
 ## Open now
 
 1. **Phone test** with `docs/run-test.md` (run) and a normal week of sessions (warm-up, rest drawings, rounds cut message, evening reminder). What breaks decides the next build.
-2. **Release v1.2.0 on GitHub:** commit, tag `v1.2.0`, the Release workflow. Save a backup in the old version before installing.
+2. **Before installing 1.2.0 over an older build:** save a backup in the old version (Setup, Save backup). v1.1.0 and v1.2.0 are published as GitHub Releases.
 
 ## Later, only if the owner asks
 
