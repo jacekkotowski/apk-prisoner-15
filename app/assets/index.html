@@ -45,19 +45,21 @@ input[type=time]{width:160px;font-size:17px} input[type=checkbox]{width:26px;hei
 .bars i{display:block;width:60%;background:var(--ink);border-radius:4px 4px 0 0;min-height:0}
 .bars span{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
 .days{display:flex;gap:2px}.days span{flex:1;text-align:center;font-size:12px;color:var(--mute)}.days span.t{color:var(--ink);font-weight:700}
+svg.fig{display:block;width:62%;max-width:300px;height:auto;margin:6px auto;color:var(--ink)}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line);font-weight:400}th{color:var(--mute)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script src="engine.js"></script>
+<script src="figures.js"></script>
 <script>
 const P = P15, app = document.getElementById('app');
-const A = window.Android || { hasProx: () => false, prox() {}, cue() {}, keepOn() {}, getReminder: () => '{"on":false,"h":6,"m":30}', setReminder() {}, runStart() {}, runStop() {}, runState: () => '{"on":false}', setLastDone() {}, exportData() {}, importData() {}, say() {} };
+const A = window.Android || { hasProx: () => false, prox() {}, cue() {}, keepOn() {}, getReminder: () => '{"on":false,"h":6,"m":30}', setReminder() {}, runStart() {}, runStop() {}, runState: () => '{"on":false}', setLastDone() {}, exportData() {}, importData() {}, say() {}, getEvening: () => '{"on":false,"h":19,"m":0}', setEvening() {}, runLast: () => '{}', runClear() {}, askNotify() {}, openAppSettings() {} };
+const F = window.FIGS || { svg: () => '' };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const KIND = { moderate: 'moderate', light: 'light', recovery: 'easy recovery' };
-const WARMUP = 'Arm circles · hip circles · slow half squats';
-let S = load(), view = 'home', energy = 'normal', paused = false, cnt = 0, left = 0, det = null, busy = false, note = '', lastT = Date.now(), ticks = 0, armed = false, want = 0, lastRep = 0, runNote = '', lastCount = 0, armStep = '';
+let warmK = '', S = load(), view = 'home', energy = 'normal', paused = false, cnt = 0, left = 0, det = null, busy = false, note = '', lastT = Date.now(), ticks = 0, armed = false, want = 0, lastRep = 0, runNote = '', lastCount = 0, armStep = '', adjOpen = false;
 
 function load() {
   let s = null; try { s = JSON.parse(localStorage.getItem('p15')); } catch (e) {}
@@ -74,13 +76,16 @@ function cur() { return S.active && S.active.steps[S.active.i]; }
 // One short tension cue per set, shown on screen and spoken once per exercise per session.
 const CUES = { std: 'Crush the floor. Glutes tight. Breathe out sharp.', uneven: 'Crush the floor. Glutes tight. Breathe out sharp.', squat: 'Spread the floor. Abs and glutes tight. Breathe out sharp.', bulg: 'Spread the floor. Abs and glutes tight. Breathe out sharp.' };
 // What the voice says when a step starts: round on the first set of a round, exercise, side, target; the second side is short.
+function firstOf(st) { const ses = S.active; return !ses.steps.slice(0, ses.steps.indexOf(st)).some(x => x.t === 'set' && x.v === st.v); }
+// A figure only for the variations it shows: the standard ones and the first step of each path.
+function fig(v) { return P.PATH[v] && P.level(S, v) > 0 ? '' : F.svg(v); }
 function phrase(st) {
-  const ses = S.active; if (st.t === 'warm') return 'Warm up.'; if (st.t === 'rest') return 'Rest.';
+  const ses = S.active; if (st.t === 'warm') return 'Warm up. ' + P.warmMove(st.secs, st.secs).say; if (st.t === 'rest') return 'Rest.';
   const v = P.info(S, st.v), before = ses.steps.slice(0, ses.i), second = !!st.side && before.some(x => x.t === 'set' && x.v === st.v && x.round === st.round);
   const sw = st.side ? (st.side === 'L' ? 'left ' : 'right ') + v.say : '', n = want >= P.OPEN ? 'Until your form slows.' : `${want}.`;
   if (second) return `${sw[0].toUpperCase() + sw.slice(1)}. ${n}`;
   let t = (!ses.test && !before.some(x => x.t === 'set' && x.round === st.round) ? `Round ${st.round}. ` : '') + v.name + (sw ? ', ' + sw : '') + `. ${n}`;
-  if (!before.some(x => x.t === 'set' && x.v === st.v)) t += ' ' + CUES[st.v];
+  if (firstOf(st)) t += ' ' + CUES[st.v];
   return t;
 }
 function counting(st) { return st && st.t === 'set' && P.VAR[st.v].fam === 'push'; }
@@ -90,7 +95,7 @@ function counting(st) { return st && st.t === 'set' && P.VAR[st.v].fam === 'push
   const a = S.active; if (!a || a.date === P.dateKey(new Date())) return;
   if (a.done.length) (a.test ? P.finishTest : P.finish)(S, a, 'ok'); else S.active = null; save();
 })();
-syncLast(); if (S.cap && P.missed(S, new Date())) energy = 'exhausted';
+syncLast(); if (S.cap && P.missed(S, new Date())) energy = 'exhausted'; // a missed day offers the short session; one tap changes it
 
 function tally(n) {
   const show = Math.min(n, 60), g = 46, w = 12 * g; let p = '';
@@ -112,17 +117,21 @@ function readCaps() {
   return c;
 }
 function remForm() {
-  const r = JSON.parse(A.getReminder()), t = String(r.h).padStart(2, '0') + ':' + String(r.m).padStart(2, '0');
-  return `<label class="f"><span>Morning reminder</span><span class="row"><input type="time" id="r_t" value="${t}"><input type="checkbox" id="r_on" ${r.on ? 'checked' : ''}></span></label>`;
+  const hm = r => String(r.h).padStart(2, '0') + ':' + String(r.m).padStart(2, '0'), r = JSON.parse(A.getReminder()), e = JSON.parse(A.getEvening());
+  return `<label class="f"><span>Morning reminder</span><span class="row"><input type="time" id="r_t" value="${hm(r)}"><input type="checkbox" id="r_on" ${r.on ? 'checked' : ''}></span></label>
+  <label class="f"><span>Evening reminder<br><span class="mute sm">only if nothing is done that day</span></span><span class="row"><input type="time" id="e_t" value="${hm(e)}"><input type="checkbox" id="e_on" ${e.on ? 'checked' : ''}></span></label>`;
 }
-function saveRem() { const t = document.getElementById('r_t').value.split(':'); A.setReminder(document.getElementById('r_on').checked, +t[0] || 0, +t[1] || 0); }
+function saveRem() {
+  const t = id => document.getElementById(id).value.split(':').map(x => +x || 0);
+  A.setReminder(document.getElementById('r_on').checked, ...t('r_t')); A.setEvening(document.getElementById('e_on').checked, ...t('e_t'));
+}
 
 const views = {
   setup: () => `<h1>PRISONER 15</h1>
     <div class="day">Set your start</div>
     <div class="mute">Clean, comfortable repetitions in one set. Not your maximum. If unsure, go lower: the app raises them when sessions go well.</div>
     <div class="grow scroll">${capForm()}${remForm()}
-    <p class="mute sm">Uneven push-ups: one hand on a low, stable, nonslip stack of books. Bulgarian split squats: rear foot on a secure chair. Pain means stop or change the exercise.</p></div>
+    <p class="mute sm">Pain means stop or change the exercise. Any session is better than none.</p></div>
     <button class="big" data-a="setup">Lock in</button>`,
 
   home: () => {
@@ -135,17 +144,21 @@ const views = {
       const t = ses.plan.filter(r => r.push === v || r.squat === v).map(r => r.push === v ? r.tp : r.ts);
       return `<div class="row sp"><span>${P.name(S, v)}${P.VAR[v].sides > 1 ? (P.VAR[v].fam === 'push' ? ' / side' : ' / leg') : ''}</span><b>${t.join(' · ')}</b></div>`;
     }).join('');
-    const setupTxt = used.filter(v => P.VAR[v].sides > 1).map(v => P.info(S, v).setup).filter(Boolean).join(' '), rd = ['uneven', 'bulg'].filter(v => P.ready(S, v));
+    const rd = ['uneven', 'bulg'].filter(v => P.ready(S, v)), sun = ses.kind === 'recovery';
     const cb = P.comeback(S, used), due = !resume && P.testDue(S, now), vd = P.verdict(S, now), ms = [7, 30, 100].includes(st.days) ? P.milestone(st.days) : '';
+    const late = now.getHours() >= 17 && !st.doneToday, cut = ses.rounds < ses.wanted;
     // One message line: the result of what you just did, else the first that applies.
-    const msg = note || (resume ? 'Session under way. Resume it.' : due ? 'Test day is due. Your call: it replaces today.' : P.missed(S, now) ? 'Missed a day. Short one today: two easy rounds.' : rd.length ? 'Next step ready: see Record.' : vd || ms || (cb ? 'Since day 1: ' + cb : ''));
+    const msg = note || (resume ? 'Session under way. Resume it.' : due ? 'Test day is due. Your call: it replaces today.'
+      : P.missed(S, now) && energy === 'exhausted' ? 'Welcome back. A short one counts fully.' : sun ? vd || 'Recovery day: two easy rounds. A walk or run counts too.'
+      : late ? 'Still today. Even two easy rounds count.' : cut ? `${ses.wanted} rounds do not fit 15 minutes at your pace: ${ses.rounds} today.`
+      : rd.length ? 'Next step ready: see Record.' : vd || ms || (cb ? 'Since day 1: ' + cb : ''));
     return `<div class="row sp"><h1>PRISONER 15</h1><span><button class="link" data-a="go" data-x="stats">Record</button><button class="link" data-a="go" data-x="settings">Setup</button></span></div>
-    <div><div class="day">${DAYS[ses.dow]}</div><div class="mute up sm">${KIND[ses.kind]} · ${ses.rounds} rounds · about ${Math.ceil(P.estimate(ses.steps) / 60)} min</div></div>
-    <div class="plan">${lines}${setupTxt ? `<div class="mute sm" id="setup" style="margin-top:6px">${setupTxt}</div>` : ''}</div>
+    <div><div class="day">${DAYS[ses.dow]}</div><div class="mute up sm">${KIND[ses.kind]} · ${ses.rounds} rounds · about ${P.minutes(S, ses.steps)} min</div></div>
+    <div class="plan">${lines}</div>
     <div class="grow tally"><div class="row sp mute up sm"><span>Days served</span><span>${st.days}</span></div>${tally(st.days)}</div>
     <div class="acc sm" id="msg">${msg}</div>
     ${due ? '<button data-a="test" id="testb">Test day: find your numbers · replaces today</button>' : ''}
-    ${resume ? '' : `<div class="seg">${seg}</div>`}
+    ${resume || sun ? '' : `<div class="seg">${seg}</div>`}
     <button class="big" data-a="${resume ? 'resume' : 'start'}">${resume ? 'Resume' : 'Start'}</button>${tabs('home')}`;
   },
 
@@ -155,11 +168,14 @@ const views = {
     const round = set ? st.round : nx ? nx.round : ses.rounds, open = set && want >= P.OPEN;
     const side = set && st.side ? (st.side === 'L' ? 'Left ' : 'Right ') + v.side : '';
     const pad = cm && touchOn();
+    const wm = st.t === 'warm' ? P.warmMove(st.secs, left) : null, ni = nx && P.info(S, nx.v);
     const sub = open ? (cm ? 'Clean reps until your form slows. Stop before failure.' + (det ? ' <i id="dot"></i>' : '') : 'Clean reps until your form slows. Set the number, tap done.') : set ? (cm ? `Target ${want}` + (det ? ' · sensor on <i id="dot"></i>' : '') : `Do ${want}, then tap done. Slow and clean.`)
-      : (st.t === 'warm' ? WARMUP : 'Rest') + (nx ? ` · next: ${P.name(S, nx.v).toLowerCase()} ${nx.target}${nx.side ? ' ' + (nx.side === 'L' ? 'left' : 'right') : ''}` : '');
+      : nx ? `Next: ${ni.name.toLowerCase()} ${nx.target}${nx.side ? ', ' + (nx.side === 'L' ? 'left ' : 'right ') + ni.side : ''}` : '';
+    // Rest and warm-up show a drawing: the warm-up move, or the next exercise; its setup sentence the first time in a session.
+    const pic = wm ? F.svg(wm.k) : st.t === 'rest' && nx ? fig(nx.v) + (ni.setup && firstOf(nx) ? `<div class="sm mute" style="padding:0 16px">${ni.setup}</div>` : '') : '';
     return `<div class="row sp"><span class="up sm">${ses.test ? 'Test day' : `Round ${round} / ${ses.rounds}`}</span><b id="clock" class="up"></b></div>
     <div id="bar"><i></i></div>
-    <div id="tap"${pad ? ' class="pad" data-pad="1"' : ''}>${pad ? '<div class="padlab">NOSE ON THE PAD</div>' : ''}<div id="ex">${set ? v.name : st.t === 'warm' ? 'Warm up' : 'Rest'}</div><div id="side">${side}</div><div id="num"></div><div class="mute">${sub}</div>${set ? `<div class="sm" id="tcue" style="color:var(--acc);margin-top:8px;padding:0 16px">${CUES[st.v]}</div>` : ''}</div>
+    <div id="tap"${pad ? ' class="pad" data-pad="1"' : ''}>${pad ? '<div class="padlab">NOSE ON THE PAD</div>' : ''}<div id="ex">${set ? v.name : wm ? wm.name : 'Rest'}</div><div id="side">${side}</div><div id="num"${pic ? ' style="font-size:22vw"' : ''}></div>${pic}<div class="mute">${sub}</div>${set && firstOf(st) ? `<div class="sm" id="tcue" style="color:var(--acc);margin-top:8px;padding:0 16px">${CUES[st.v]}</div>` : ''}</div>
     ${set ? `<div class="pm"><button data-a="minus" aria-label="one less">−</button><button id="doneb" data-a="done"></button><button data-a="plus" aria-label="one more">+</button></div>` : `<button data-a="skip" style="padding:20px">Skip ${st.t === 'warm' ? 'warm-up' : 'rest'}</button>`}
     <div class="row sp"><button class="link" data-a="pause">Pause</button>${set ? '<button class="link" data-a="skip">Skip set</button>' : ''}<button class="link" data-a="finish">Finish early</button></div>
     ${paused ? '<div id="veil" data-a="pause"><div>PAUSED</div><div class="mute sm up">tap to continue</div></div>' : ''}`;
@@ -178,12 +194,12 @@ const views = {
     const pathBlock = (v, title) => {
       const lv = P.level(S, v), L = P.PATH[v], rd = P.ready(S, v), c = S.cap[v];
       return `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="mute sm up">${title}</div>
-      ${L.map((x, i) => `<div style="padding:3px 0;${i === lv ? 'color:var(--acc);font-weight:700' : i < lv ? 'color:var(--mute)' : ''}">${i < lv ? '✓ ' : i === lv ? '→ ' : '· '}${x.name}</div>`).join('')}
+      ${lv ? `<div class="mute" style="padding:3px 0">✓ ${lv} step${lv > 1 ? 's' : ''} done</div>` : ''}${L.slice(lv, lv + 2).map((x, i) => `<div style="padding:3px 0;${i ? '' : 'color:var(--acc);font-weight:700'}">${i ? '· next: ' : '→ '}${x.name}</div>`).join('')}
       <div class="sm" style="margin-top:6px" id="ps_${v}">${L[lv].setup}</div>
       <div class="mute sm" style="margin-top:6px">Capacity ${c} per side. ${lv >= L.length - 1 ? 'Top of the path.' : rd ? 'Ready for the next step.' : `The next step opens at ${P.GRAD}.`}</div>
       <div class="row" style="margin-top:8px">${rd ? `<button data-a="stepUp" data-x="${v}" id="up_${v}">Next step</button>` : ''}${lv > 0 ? `<button class="link" data-a="stepBack" data-x="${v}">Step back</button>` : ''}</div></div>`;
     };
-    const st = P.stats(S, new Date()), max = Math.max(1, ...st.week.map(d => d.reps)), tot = st.side.L + st.side.R;
+    const st = P.stats(S, new Date()), max = Math.max(1, ...st.week.map(d => d.reps));
     const best = Object.keys(P.VAR).map(k => `<tr><td>${P.name(S, k)}</td><td class="n">${S.best[k] || '–'}</td><td class="n">${S.cap[k]}</td></tr>`).join('');
     const log = S.log.slice(-14).reverse().map(e => `<tr><td>${e.date.slice(5)} ${DAYS[e.dow].slice(0, 3)}</td><td>${e.energy}${e.partial ? ', short' : ''}</td><td class="n">${P.reps(e, 'push')}</td><td class="n">${P.reps(e, 'squat')}</td><td class="n">${fmt(e.secs)}</td></tr>`).join('');
     return `<div class="row sp"><h1>RECORD</h1><button class="link" data-a="go" data-x="home">Back</button></div>
@@ -192,11 +208,9 @@ const views = {
     <div><div class="mute sm up" style="margin-bottom:6px">Repetitions, last 7 days</div>
     <div class="bars">${st.week.map(d => `<div><span>${d.reps || ''}</span><i style="height:${Math.round(d.reps / max * 82)}%"></i></div>`).join('')}</div>
     <div class="days">${st.week.map(d => `<span class="${d.today ? 't' : ''}">${DAYS[d.dow].slice(0, 2)}</span>`).join('')}</div></div>
-    <div class="mute sm">Left / right balance: ${tot ? `${st.side.L} / ${st.side.R} repetitions` : 'no one-sided sets yet'}</div>
     <table><tr><th>Exercise</th><th class="n">Best clean set</th><th class="n">Capacity</th></tr>${best}</table>
     <div><div class="mute sm up" style="margin-bottom:2px">Path</div>
-    <div class="mute sm">Two paths toward the one-arm push-up and the pistol. You move up when you choose, once the capacity reaches ${P.GRAD}. The capacity then restarts at half so the new step begins easy. Never push through pain.</div>${pathBlock('uneven', 'Push-ups → one-arm push-up')}${pathBlock('bulg', 'Squats → pistol')}
-    <p class="mute sm">The steps are our own ladder from general training sources, not copied from the book.</p></div>
+    <div class="mute sm">Move up when you choose, once the capacity reaches ${P.GRAD}. It then restarts at half.</div>${pathBlock('uneven', 'Push-ups → one-arm push-up')}${pathBlock('bulg', 'Squats → pistol')}</div>
     <table><tr><th>Run</th><th>Run/walk</th><th>Feel</th><th class="n">Time</th></tr>${(S.runs || []).slice(-10).reverse().map(r => `<tr><td>${r.date.slice(5)}</td><td>${P.mmss(r.run)} / ${P.mmss(r.walk)}</td><td>${r.feel}${r.done ? '' : ', short'}</td><td class="n">${fmt(r.secs)}</td></tr>`).join('') || '<tr><td colspan="4" class="mute">No runs yet.</td></tr>'}</table>
     <table><tr><th>Day</th><th>Energy</th><th class="n">Push</th><th class="n">Squat</th><th class="n">Time</th></tr>${log || '<tr><td colspan="5" class="mute">Nothing yet.</td></tr>'}</table></div>`;
   },
@@ -205,33 +219,37 @@ const views = {
     const r = runCfg(), st = JSON.parse(A.runState());
     if (st.on) return `<div class="row sp"><h1>RUN · WALK · RUN</h1><span class="up sm mute">${P.mmss(r.run)} / ${P.mmss(r.walk)}</span></div>
     <div id="bar"><i></i></div>
-    <div id="tap"><div id="ex"></div><div id="num"></div><div class="mute" id="rtot"></div><div class="mute sm" style="margin-top:14px">Run as long as you like. 20 minutes counts as a run. Cues keep going with the screen off; your music keeps playing.</div></div>
-    <button data-a="runStop" style="padding:20px">Stop</button>`;
+    <div id="tap"><div id="ex"></div><div id="num"></div><div class="mute" id="rtot"></div><div class="mute sm" style="margin-top:14px">Brisk walk first. Then run, walk, run. 20 minutes counts as a run. Cues keep going with the screen off.</div></div>
+    <button data-a="runStop" id="rstop" style="padding:20px">Stop</button>`;
     const pm = (k, t, v) => `<div class="f"><span>${t}</span><span class="row"><button data-a="rset" data-x="${k},-1" aria-label="less">−</button><b class="val" id="r_${k}">${v}</b><button data-a="rset" data-x="${k},1" aria-label="more">+</button></span></div>`;
     return `<div class="row sp"><h1>RUN · WALK · RUN</h1><button class="link" data-a="go" data-x="stats">Record</button></div>
     <div><div class="acc" id="advice">${runNote || P.runAdvice(S, new Date())}</div>
-    <div class="mute sm">Galloway: walk breaks from the first minute. Easy pace, you can talk. ${r.custom ? 'Your own run/walk.' : `Step ${r.level + 1} of ${P.LADDER.length}: two comfortable runs of 20+ minutes move you up.`}</div></div>
-    <div class="grow scroll">${pm('run', 'Run', P.mmss(r.run))}${pm('walk', 'Walk', P.mmss(r.walk))}${pm('mins', 'Target minutes', r.mins)}
+    <div class="mute sm">Easy pace: you can talk. A 3-minute brisk walk starts every run.</div>
+    <div style="padding-top:8px">Run ${P.mmss(r.run)} · walk ${P.mmss(r.walk)} · ${r.mins} min</div>
+    <div class="mute sm">${r.custom ? 'Your own run/walk.' : `Step ${r.level + 1} of ${P.LADDER.length}: two comfortable runs of 20+ minutes move you up.`}</div></div>
+    <div class="grow scroll">
     <label class="f"><span>Loud cues<br><span class="mute sm">alarm volume, for wind and traffic</span></span><span class="row"><input type="checkbox" id="loud" data-a="loud" ${S.prefs.loud ? 'checked' : ''}><button data-a="rtest">Test</button></span></label>
+    ${(S.runs || []).some(x => x.done) ? '' : '<div class="mute sm row sp" style="padding:8px 0"><span>If the timer stops with the screen off, set the battery for Prisoner 15 to Unrestricted.</span><button data-a="appSettings">Settings</button></div>'}
+    <details${adjOpen ? ' open' : ''}><summary class="mute up sm" style="padding:10px 0;cursor:pointer">Adjust</summary>${pm('run', 'Run', P.mmss(r.run))}${pm('walk', 'Walk', P.mmss(r.walk))}${pm('mins', 'Target minutes', r.mins)}
     ${pm('pace', 'Easy pace per km', P.mmss(r.pace))}
     <label class="f"><span>or timed 1.6 km<br><span class="mute sm">pace sets the starting step</span></span><span class="row"><input id="mm" inputmode="numeric" placeholder="8:30" style="width:86px"><button data-a="rmile">Set</button></span></label>
-    <div class="mute sm" style="padding-top:8px">About ${(r.mins * 60 / r.pace).toFixed(1)} km in ${r.mins} minutes at this pace. ${r.custom ? '<button class="link" data-a="rreset">Back to the plan</button>' : ''}</div></div>
+    ${r.custom ? '<div style="padding-top:8px"><button class="link" data-a="rreset">Back to the plan</button></div>' : ''}</details></div>
     <button class="big" data-a="runStart">Start</button>${tabs('run')}`;
   },
 
   runDone: () => { const p = S.pendingRun; return `<h1>RUN · WALK · RUN</h1><div class="day">${p.secs >= P.RUN_DONE ? 'Run done' : 'Short run'}</div>
     <div class="stat"><div><b>${fmt(p.secs)}</b><span class="mute sm up">time</span></div><div><b>${P.mmss(p.run)}</b><span class="mute sm up">run</span></div><div><b>${P.mmss(p.walk)}</b><span class="mute sm up">walk</span></div></div>
-    <div class="mute">${p.secs >= P.RUN_DONE ? 'Counts as a run.' : 'Logged. 20 minutes or more counts as a run.'}</div>
+    <div class="mute">${p.secs >= P.RUN_DONE ? 'Counts as a run.' : 'Logged. 20 minutes or more counts as a run.'}${p.found ? ' Saved from the timer.' : ''}</div>
     <div class="grow"></div><div class="up sm mute">How did it feel?</div>
     <div class="seg">${['easy', 'ok', 'hard'].map(f => `<button data-a="runFeel" data-x="${f}" style="padding:22px 0;font-size:18px">${f}</button>`).join('')}</div>
-    <button class="link" data-a="runDiscard">Discard this run</button>`; },
+    <button class="link" data-a="runDiscard" id="rdisc">Discard this run</button>`; },
 
   settings: () => {
     const sg = (k, t, o) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="mute sm up" style="margin-bottom:6px">${t}</div><div class="seg">${o.map(([v, l]) => `<button data-a="pref" data-x="${k},${v}" aria-pressed="${S.prefs[k] === v}">${l}</button>`).join('')}</div></div>`;
     const c = (k, t) => `<label class="f"><span>${t}</span><input type="checkbox" data-p="${k}" ${S.prefs[k] ? 'checked' : ''}></label>`;
     return `<div class="row sp"><h1>SETUP</h1><button class="link" data-a="saveSet">Save</button></div>
     <div class="grow scroll"><div class="mute sm up" style="margin-top:6px">Capacity: clean reps in one set</div>${capForm()}${remForm()}
-    ${sg('rounds', 'Rounds (always even)', [[2, '2'], [4, '4'], [6, '6']])}<div class="mute sm" style="padding:6px 0">The first 2 rounds are standard push-ups and squats; any further rounds are uneven push-ups and Bulgarian split squats.</div>${sg('count', 'Count push-ups by', [['touch', 'Touch'], ['sensor', 'Sensor'], ['both', 'Both']])}${sg('sens', 'Touch sensitivity', [['normal', 'Normal'], ['high', 'High']])}
+    ${sg('rounds', 'Rounds on a normal day', [[3, '3'], [4, '4'], [5, '5'], [6, '6']])}<div class="mute sm" style="padding:6px 0">Rounds 1 and 2: push-ups and squats. From round 3: uneven push-ups and Bulgarian split squats, both sides. Exhausted and Sunday: 2 easy rounds. Strong: one more. Rounds that do not fit 15 minutes at your pace are dropped.</div>${sg('count', 'Count push-ups by', [['touch', 'Touch'], ['sensor', 'Sensor'], ['both', 'Both']])}${sg('sens', 'Touch sensitivity', [['normal', 'Normal'], ['high', 'High']])}
     ${c('sound', 'Sound')}${c('vibe', 'Vibration')}${c('voice', 'Voice in workout')}
     <p class="mute sm">Touch: put the phone on the floor and touch the marked pad with your nose; each touch is one push-up. High counts every contact. ${A.hasProx() ? 'Sensor: top edge of the phone under your face.' : 'This phone reports no proximity sensor, so push-ups are counted by touch.'}</p>
     <div class="acc sm" id="smsg"></div>
@@ -242,7 +260,7 @@ const views = {
 };
 
 function runCfg() {
-  if (!S.run) S.run = { pace: 420, mins: 30, custom: false };
+  if (!S.run) S.run = { pace: 420, mins: P.RUN_MINS, custom: false, level: P.RUN_START };
   const r = S.run; if (r.level == null) r.level = P.levelFor(r.pace);
   if (!r.custom) [r.run, r.walk] = P.LADDER[r.level];
   return r;
@@ -250,11 +268,18 @@ function runCfg() {
 function tabs(v) { return `<div class="seg tabs">${[['home', 'Strength'], ['run', 'Run']].map(([k, l]) => `<button data-a="go" data-x="${k}" aria-pressed="${v === k}">${l}</button>`).join('')}</div>`; }
 function paintRun() {
   const st = JSON.parse(A.runState()), ex = document.getElementById('ex');
-  if (!st.on || !ex) { if (!!ex !== !!st.on) render(); return; }
-  ex.textContent = st.phase; ex.className = st.phase === 'run' ? 'acc' : '';
+  if (!st.on || !ex) { if (!!ex !== !!st.on) { if (!st.on) pickLast(); render(); } return; }
+  ex.textContent = st.phase === 'warm' ? 'Warm-up walk' : st.phase; ex.className = st.phase === 'run' ? 'acc' : '';
   document.getElementById('num').textContent = fmt(st.left); document.getElementById('num').style.fontSize = '34vw';
   document.getElementById('rtot').textContent = fmt(st.elapsed) + (st.elapsed < st.total ? ' of ' + fmt(st.total) : ' · target reached, go on or stop');
   document.querySelector('#bar i').style.width = Math.min(100, 100 * st.elapsed / st.total) + '%';
+}
+// A run that ended without our Stop (killed, 3-hour stop, Stop from the notification) is kept, never lost.
+function pickLast() {
+  let l = {}; try { l = JSON.parse(A.runLast()) || {}; } catch (e) {}
+  if (!l.date) return;
+  if (l.elapsed >= 60 && !S.pendingRun) { const r = runCfg(); S.pendingRun = { date: l.date, secs: l.elapsed, run: l.run, walk: l.walk, level: r.level, custom: r.custom, found: true }; save(); }
+  if (l.elapsed < 60 || S.pendingRun) A.runClear();
 }
 function render() { if (!S.cap) view = 'setup'; else if (S.pendingRun && view !== 'runDone') view = 'runDone'; app.innerHTML = views[view](); if (view === 'work') paint(); if (view === 'run') paintRun(); }
 function paint() {
@@ -268,6 +293,7 @@ function paint() {
 function enter() {
   const st = cur(); busy = false; det = null; A.prox(false);
   if (!st) return endWork();
+  warmK = st.t === 'warm' ? P.warmMove(st.secs, st.secs).k : '';
   if (st.t === 'set') { want = P.target(S.active, st); cnt = counting(st) ? 0 : want >= P.OPEN ? S.cap[st.v] : want; if (counting(st) && sensorOn()) { det = P.RepDetector(); A.prox(true); } } else left = st.secs;
   lastCount = 0; say(phrase(st)); render();
 }
@@ -294,7 +320,7 @@ function endWork() {
 function begin() { A.keepOn(true); paused = false; lastT = Date.now(); view = 'work'; enter(); }
 
 const acts = {
-  go, energy(x) { energy = x; note = ''; render(); },
+  go(v) { if (v === 'run' && !S.prefs.asked) { A.askNotify(); S.prefs.asked = true; save(); } go(v); }, energy(x) { energy = x; note = ''; render(); },
   setup() { S.cap = readCaps(); S.cap0 = Object.assign({}, S.cap); S.testAt = P.dateKey(new Date()); saveRem(); save(); go('home'); },
   stepUp(v) {
     if (armStep !== 'u' + v) { armStep = 'u' + v; document.getElementById('up_' + v).textContent = 'Tap again to move up'; return; }
@@ -316,9 +342,11 @@ const acts = {
   },
   rmile() { const t = P.parseTime(document.getElementById('mm').value); if (!t) return; const r = runCfg(); r.pace = Math.min(780, Math.max(180, P.longRunPace(t))); r.custom = false; r.level = P.levelFor(r.pace); r.ok = r.hard = 0; save(); render(); },
   rreset() { runCfg().custom = false; save(); render(); },
-  runStart() { runNote = ''; const r = runCfg(); A.runStart(r.run, r.walk, r.mins * 60, !!S.prefs.loud); render(); },
+  runStart() { runNote = ''; const r = runCfg(); A.runStart(r.run, r.walk, r.mins * 60, !!S.prefs.loud, P.RUN_WARM); render(); },
+  appSettings() { A.openAppSettings(); },
   runStop() {
-    const st = JSON.parse(A.runState()), r = runCfg(); A.runStop();
+    if (!armed) { armed = true; document.getElementById('rstop').textContent = 'Tap again to stop'; return; } armed = false;
+    const st = JSON.parse(A.runState()), r = runCfg(); A.runStop(); A.runClear();
     if (st.on && st.elapsed >= 60) { S.pendingRun = { date: P.dateKey(new Date()), secs: st.elapsed, run: r.run, walk: r.walk, level: r.level, custom: r.custom }; save(); return go('runDone'); }
     render();
   },
@@ -327,7 +355,7 @@ const acts = {
     runNote = res.change > 0 ? `Step up: run ${P.mmss(S.run.run)}, walk ${P.mmss(S.run.walk)}.` : res.change < 0 ? `One step back: run ${P.mmss(S.run.run)}, walk ${P.mmss(S.run.walk)}.` : res.done ? 'Run logged.' : 'Short run logged.';
     go('run');
   },
-  runDiscard() { S.pendingRun = null; save(); go('run'); },
+  runDiscard() { if (!armed) { armed = true; document.getElementById('rdisc').textContent = 'Tap again to discard'; return; } S.pendingRun = null; save(); go('run'); },
   start() { note = ''; S.active = P.buildSession(S, new Date(), energy); save(); begin(); },
   resume() { note = ''; begin(); },
   plus() { if (counting(cur())) rep(); else { cnt++; paint(); } },
@@ -339,13 +367,14 @@ const acts = {
   finish() { const st = cur(); if (!busy && st && counting(st) && st.side && cnt > 0 && !P.hasFirst(S.active, st)) return next(cnt); endWork(); },
   pref(x) { const [k, v] = x.split(','); grab(); S.prefs[k] = k === 'rounds' ? +v : v; save(); render(); },
   loud() { S.prefs.loud = document.getElementById('loud').checked; save(); },
-  rtest() { A.runStart(3, 3, 6, !!S.prefs.loud); render(); },
+  rtest() { A.runStart(3, 3, 6, !!S.prefs.loud, 0); render(); },
   feel(x) {
     const r = P.finish(S, S.active, x); save(); syncLast(); energy = 'normal';
     note = r.changes.map(c => `${P.name(S, c.v)}: capacity ${c.from} → ${c.to}.`).join(' ') || (r.entry.partial ? 'Work recorded.' : 'Day served.');
     go('home');
   },
 };
+app.addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS') adjOpen = e.target.open; }, true); // Adjust stays open while you press + and −
 app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) acts[b.dataset.a](b.dataset.x); });
 // The nose pad counts at first contact, not on release, so a smeared or very short press still counts. A short gap ignores contact bounce.
 const GAP = { normal: 500, high: 250 };
@@ -369,7 +398,7 @@ setInterval(() => {
   }
   if (st && st.t !== 'set') {
     left -= dt; if (left <= 0) return next(null);
-    if (st.t === 'warm') { const n = Math.ceil(left); if (n >= 1 && n <= 3 && n !== lastCount) { lastCount = n; say(String(n)); } } // 3, 2, 1 before the first set
+    if (st.t === 'warm') { const m = P.warmMove(st.secs, left); if (m.k !== warmK) { if (warmK) say(m.say); warmK = m.k; render(); } const n = Math.ceil(left); if (n >= 1 && n <= 3 && n !== lastCount) { lastCount = n; say(String(n)); } } // 3, 2, 1 before the first set
   }
   paint(); if (++ticks % 20 === 0) save();
 }, 250);
@@ -384,6 +413,7 @@ window.onImport = text => {
   energy = P.missed(S, new Date()) ? 'exhausted' : 'normal'; note = 'Backup loaded.'; go('home');
 };
 window.hold = () => { if (view === 'work' && !paused) { paused = true; save(); render(); } };
+pickLast();
 window.back = () => { if (view === 'work') { if (!paused) acts.pause(); return true; } if (view === 'stats' || view === 'settings' || view === 'run') { go('home'); return true; } return false; };
 render();
 </script>

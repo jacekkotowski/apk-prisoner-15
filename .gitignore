@@ -8,3 +8,6 @@ out/
 *.idsig
 *.class
 *.png
+
+# graphify
+graphify-out/

@@ -13,29 +13,33 @@ assert.deepStrictEqual(plan.map(r => [r.round, r.push, r.squat, r.tp, r.ts]), [[
 const C2 = { std: 22, uneven: 20, squat: 30, bulg: 20 };
 assert.deepStrictEqual(P.sessionPlan(st(C2), day(1), 'normal').slice(2).map(r => r.tp), [14, 16], 'moderate: last heavy round x1.15');
 assert.deepStrictEqual(P.sessionPlan(st(C2), day(2), 'normal').slice(2).map(r => r.tp), [12, 12], 'light: 0.6, no boost');
-assert.deepStrictEqual(P.sessionPlan(st(C2), day(2), 'strong').slice(2).map(r => r.tp), [14, 14], 'strong: +0.1');
+assert.deepStrictEqual(P.sessionPlan(st(C2), day(2), 'strong').slice(2).map(r => r.tp), [14, 14, 14], 'strong: +0.1 and one more round');
 assert.deepStrictEqual(P.sessionPlan(st(C2), day(1), 'strong').slice(0, 2).map(r => r.tp), [13, 13], 'the warm-up half does not change with energy');
-// rounds: 2 = standard only; 4 = 2 + 2 one-sided; 6 = 2 + 4; exhausted, a missed day and Sunday give 2
-for (const [pref, std, one] of [[2, 2, 0], [4, 2, 2], [6, 2, 4]]) {
-  const q = st(C); q.prefs.rounds = pref; const x = P.buildSession(q, day(1), 'normal');
-  assert.deepStrictEqual([x.rounds, x.plan.filter(r => r.push === 'std').length, x.plan.filter(r => r.push === 'uneven').length], [std + one, std, one]);
+// rounds on a normal day: 3 to 6, odd numbers fine; 3 = 2 standard + 1 one-sided ... 6 = 2 + 4. Exhausted and Sunday give 2; strong one more, at most 6
+const SM = { std: 10, uneven: 4, squat: 12, bulg: 4 };
+for (const pref of [3, 4, 5, 6]) {
+  const q = st(SM); q.pace = 1; q.prefs.rounds = pref; const x = P.buildSession(q, day(1), 'normal');
+  assert.deepStrictEqual([x.rounds, x.wanted, x.plan.filter(r => r.push === 'std').length, x.plan.filter(r => r.push === 'uneven').length], [pref, pref, 2, pref - 2], 'rounds ' + pref);
+  assert.strictEqual(P.buildSession(q, day(1), 'strong').wanted, Math.min(6, pref + 1));
 }
+assert.deepStrictEqual([2, 0, 7, 'x', undefined].map(P.normalRounds), [3, 4, 6, 4, 4]);
 assert.strictEqual(P.buildSession(st(C), day(1), 'exhausted').rounds, 2);
-assert.strictEqual(P.buildSession(st(C), day(0), 'normal').rounds, 2);
-assert.strictEqual(P.buildSession(st(C), day(1), 'strong').rounds, 4);
-// the chosen rounds are kept inside 15 minutes by shortening the rests and the warm-up first
+assert.strictEqual(P.buildSession(st(C), day(0), 'strong').rounds, 2, 'Sunday: 2 easy rounds whatever the energy');
+// the real pace decides what fits: at the starting pace 1.15, six rounds of these capacities become 4; heavy rests never shrink below 30 s
 const six = st(C); six.prefs.rounds = 6; let s = P.buildSession(six, day(1), 'normal');
-assert.strictEqual(s.rounds, 6); assert.ok(s.steps.filter(q => q.t === 'rest').every(q => q.secs === 20) && P.estimate(s.steps) <= P.BUDGET);
+assert.deepStrictEqual([s.wanted, s.rounds, P.minutes(six, s.steps)], [6, 4, 12]);
+six.pace = 1; s = P.buildSession(six, day(1), 'normal'); assert.strictEqual(s.rounds, 5);
 // a heavy session that cannot fit drops heavy rounds, never the two standard ones
 const big = st({ std: 60, uneven: 60, squat: 90, bulg: 60 }); big.prefs.rounds = 6; s = P.buildSession(big, day(1), 'normal');
-assert.ok(s.rounds < 6 && s.rounds >= 2 && s.plan.slice(0, 2).every(r => r.push === 'std') && P.estimate(s.steps) <= P.BUDGET, 'rounds ' + s.rounds);
-// for every round count, capacity, day and energy: even rounds, 2 standard first, rest one-sided in pairs, inside the budget
-for (const pref of [2, 4, 6]) for (const cap of [1, 5, 10, 22, 40, 80, 200]) for (let d = 0; d < 7; d++) for (const e of ['exhausted', 'normal', 'strong']) {
-  const q = st({ std: cap, uneven: cap, squat: cap * 2, bulg: cap }); q.prefs.rounds = pref;
-  const x = P.buildSession(q, day(d), e), tag = `rounds ${pref} cap ${cap} day ${d} ${e}`;
-  assert.strictEqual(x.rounds % 2, 0, 'even ' + tag); assert.strictEqual(x.plan.length, x.rounds);
-  assert.ok(P.estimate(x.steps) <= P.BUDGET && P.BUDGET < P.LIMIT, `fits: ${tag} = ${P.estimate(x.steps)}s`);
-  assert.ok(x.rounds >= 2 && x.rounds <= (e === 'exhausted' || d === 0 ? 2 : pref), 'rounds within the choice ' + tag);
+assert.ok(s.rounds < 6 && s.rounds >= 2 && s.plan.slice(0, 2).every(r => r.push === 'std') && P.estimate(s.steps) * P.pace(big) <= P.BUDGET, 'rounds ' + s.rounds);
+// for every round count, capacity, day, energy and pace: 2 standard first, rest one-sided in pairs, inside the budget, heavy rests 30 s
+for (const pref of [3, 4, 5, 6]) for (const cap of [1, 5, 10, 22, 40, 80, 200]) for (let d = 0; d < 7; d++) for (const e of ['exhausted', 'normal', 'strong']) for (const pace of [0.8, 1.15, 1.8]) {
+  const q = st({ std: cap, uneven: cap, squat: cap * 2, bulg: cap }); q.prefs.rounds = pref; q.pace = pace;
+  const x = P.buildSession(q, day(d), e), tag = `rounds ${pref} cap ${cap} day ${d} ${e} pace ${pace}`;
+  assert.strictEqual(x.plan.length, x.rounds);
+  assert.ok(P.estimate(x.steps) * pace <= P.BUDGET && P.BUDGET < P.LIMIT, `fits: ${tag} = ${P.estimate(x.steps)}s`);
+  assert.ok(x.rounds >= 2 && x.rounds <= (e === 'exhausted' || d === 0 ? 2 : Math.min(6, pref + (e === 'strong' ? 1 : 0))), 'rounds within the choice ' + tag);
+  x.steps.forEach((q2, i) => { if (q2.t === 'rest') { const nx = x.steps[i + 1]; assert.ok(nx.round > P.WARM_ROUNDS ? q2.secs === P.REST : q2.secs >= P.REST_STD_MIN, 'rest ' + tag); } });
   x.plan.forEach((r, i) => assert.deepStrictEqual([r.push, r.squat], i < 2 ? ['std', 'squat'] : ['uneven', 'bulg'], 'half ' + tag));
   const sets = x.steps.filter(q => q.t === 'set'); assert.ok(sets.every(q => q.target >= 1 && ['push', 'squat'].includes(P.VAR[q.v].fam)));
   if (e === 'exhausted' || d === 0) assert.deepStrictEqual(vars(x), ['std', 'squat'], 'standard only ' + tag);
@@ -46,7 +50,11 @@ for (const pref of [2, 4, 6]) for (const cap of [1, 5, 10, 22, 40, 80, 200]) for
     assert.strictEqual(r <= P.WARM_ROUNDS, P.VAR[v].sides === 1, 'standard in the first two rounds only ' + tag);
   });
 }
-assert.ok(P.estimate(P.buildSession(st(C), day(1), 'exhausted').steps) <= 6 * 60, 'exhausted is about 4 to 6 minutes');
+assert.ok(P.minutes(st(C), P.buildSession(st(C), day(1), 'exhausted').steps) <= 7, 'exhausted is about 5 to 7 minutes with the joint warm-up');
+// the guided warm-up: seven moves, each an equal share, in order
+assert.deepStrictEqual([90, 80, 50, 1, 0].map(l => P.warmMove(90, l).k), ['neck', 'neck', 'hips', 'halfsquat', 'halfsquat']);
+assert.ok(P.WARMUP.length === 7 && P.WARMUP.every(m => m.k && m.name && m.say) && P.WARMUP.some(m => m.k === 'knees'));
+assert.strictEqual(P.buildSession(st(C), day(1), 'normal').steps[0].secs, 90);
 // sides: both sides each round, equal targets, starting side alternates between sessions
 const state = st(C); s = P.buildSession(state, day(2), 'normal');
 assert.strictEqual(s.steps.filter(q => q.v === 'uneven').map(q => q.side).join(''), 'LRLR');
@@ -54,19 +62,25 @@ P.finish(state, run(state, s), 'ok');
 assert.strictEqual(P.buildSession(state, day(4), 'normal').steps.find(q => q.v === 'uneven').side, 'R');
 assert.strictEqual(P.buildSession(state, day(4), 'normal').steps.find(q => q.v === 'bulg').side, 'R');
 const b = P.stats(state, day(2)); assert.strictEqual(b.side.L, b.side.R); assert.ok(b.doneToday && b.days === 1);
-// progression: every variation in the session, each on its own two-clean-sessions rule
+// progression: every variation in the session, each on its own three-clean-sessions rule
+P.finish(state, run(state, P.buildSession(state, day(4), 'normal')), 'ok');
 assert.deepStrictEqual(['std', 'uneven', 'squat', 'bulg'].map(v => state.cap[v]), [22, 8, 30, 8]);
-let r = P.finish(state, run(state, P.buildSession(state, day(4), 'normal')), 'easy');
+let r = P.finish(state, run(state, P.buildSession(state, day(6), 'normal')), 'easy');
 assert.deepStrictEqual(['std', 'uneven', 'squat', 'bulg'].map(v => state.cap[v]), [23, 9, 32, 9]); assert.deepStrictEqual(r.changes.map(c => c.v).sort(), ['bulg', 'squat', 'std', 'uneven']);
 // one variation short, the others clean: only the clean ones rise
-const s3 = st(C); [1, 3].forEach(d => P.finish(s3, run(s3, P.buildSession(s3, day(d), 'normal'), 1, 'uneven'), 'ok'));
+const s3 = st(C); [1, 3, 5].forEach(d => P.finish(s3, run(s3, P.buildSession(s3, day(d), 'normal'), 1, 'uneven'), 'ok'));
 assert.deepStrictEqual(['std', 'uneven', 'squat', 'bulg'].map(v => s3.cap[v]), [23, 8, 32, 9]);
 // missed targets, exhausted days and partial sessions never raise; two hard sessions lower
 const s2 = st(C);
 P.finish(s2, run(s2, P.buildSession(s2, day(1), 'normal')), 'ok'); P.finish(s2, run(s2, P.buildSession(s2, day(3), 'normal'), 2), 'ok');
 P.finish(s2, run(s2, P.buildSession(s2, day(5), 'exhausted')), 'easy'); assert.strictEqual(s2.cap.std, 22);
 const sun = st(C); [7, 14].forEach(d => P.finish(sun, run(sun, P.buildSession(sun, day(d), 'normal')), 'easy'));
-assert.deepStrictEqual(sun.cap, { std: 23, uneven: 8, squat: 32, bulg: 8 }, 'Sunday recovery trains only the standard variations');
+assert.deepStrictEqual(sun.cap, C, 'Sunday recovery never moves a capacity'); assert.deepStrictEqual(vars(P.buildSession(sun, day(7), 'strong')), ['std', 'squat']);
+// the real pace is learned from full sessions only: slower than the estimate moves it up, within its limits
+const pc = st(C), full = run(pc, P.buildSession(pc, day(1), 'normal')); full.secs = P.estimate(full.steps) * 1.5; P.finish(pc, full, 'ok');
+assert.strictEqual(pc.pace, Math.round((1.15 * 0.7 + 1.5 * 0.3) * 100) / 100);
+const pp = P.buildSession(pc, day(3), 'normal'); pp.secs = 5000; pp.done.push({ v: 'std', side: null, target: 1, done: 1, round: 1 }); P.finish(pc, pp, 'ok'); assert.strictEqual(pc.pace, 1.25, 'partial sessions teach nothing');
+for (let i = 0; i < 30; i++) { const f2 = run(pc, P.buildSession(pc, day(1), 'normal')); f2.secs = 1e5; P.finish(pc, f2, 'ok'); } assert.strictEqual(pc.pace, 1.8);
 const exh = st(C); [1, 3].forEach(d => P.finish(exh, run(exh, P.buildSession(exh, day(d), 'exhausted')), 'easy')); assert.deepStrictEqual(exh.cap, C, 'exhausted never raises');
 const part = P.buildSession(s2, day(8), 'normal'); part.done.push({ v: 'std', side: null, target: part.plan[0].tp, done: part.plan[0].tp });
 r = P.finish(s2, part, 'ok'); assert.ok(r.entry.partial); assert.strictEqual(P.reps(r.entry), 13); assert.strictEqual(s2.cap.std, 22);
@@ -132,10 +146,10 @@ assert.ok(P.stepBack(pt, 'uneven', '2026-12-02') && pt.path.uneven === 0 && pt.c
 for (let i = 0; i < 5; i++) { pt.cap.bulg = 10; assert.ok(P.stepUp(pt, 'bulg', '2026-12-10')); }
 assert.strictEqual(P.name(pt, 'bulg'), 'Pistols'); pt.cap.bulg = 40; assert.ok(!P.ready(pt, 'bulg') && !P.stepUp(pt, 'bulg', '2026-12-11'));
 P.PATH.uneven.concat(P.PATH.bulg).forEach(x => assert.ok(x.name && x.setup && x.side && x.say && x.sec > 0));
-// every path level stays inside 15 minutes with even rounds, mixed sessions at every round count
-for (let lv = 0; lv < 6; lv++) for (const cap of [3, 10, 40, 150]) for (const pref of [2, 4, 6]) {
+// every path level stays inside 15 minutes, mixed sessions at every round count
+for (let lv = 0; lv < 6; lv++) for (const cap of [3, 10, 40, 150]) for (const pref of [3, 4, 5, 6]) {
   const q = st({ std: cap, uneven: cap, squat: cap, bulg: cap }); q.path = { uneven: lv, bulg: lv }; q.prefs.rounds = pref;
-  const x = P.buildSession(q, day(2), 'normal'); assert.ok(P.estimate(x.steps) <= P.BUDGET && x.rounds % 2 === 0, `level ${lv} cap ${cap} rounds ${pref}`);
+  const x = P.buildSession(q, day(2), 'normal'); assert.ok(P.estimate(x.steps) * P.pace(q) <= P.BUDGET && x.rounds >= 2, `level ${lv} cap ${cap} rounds ${pref}`);
 }
 // migration: a v0.8-shaped state is upgraded by migrate() alone; nothing is lost
 const old = {
@@ -150,16 +164,22 @@ const old = {
 };
 const frozen = JSON.stringify(old), mig = P.migrate(old);
 assert.strictEqual(JSON.stringify(old), frozen, 'migrate is pure');
-assert.strictEqual(mig.v, 2); assert.ok(!('light' in mig.prefs) && !('detect' in mig.prefs));
+assert.strictEqual(mig.v, 3); assert.strictEqual(mig.pace, P.PACE0); assert.ok(!('light' in mig.prefs) && !('detect' in mig.prefs));
 assert.deepStrictEqual(mig.prefs, { sound: true, vibe: true, voice: false, rounds: 4, count: 'both', sens: 'normal', loud: true });
 ['log', 'runs', 'run', 'cap', 'cap0', 'best', 'path', 'pathLog', 'testAt', 'ok', 'flip', 'hard'].forEach(k => assert.deepStrictEqual(mig[k], old[k], k));
 assert.strictEqual(P.stats(mig, day(2)).days, P.stats(old, day(2)).days); assert.deepStrictEqual([P.stats(mig, day(2)).push, P.stats(mig, day(2)).squat], [16, 24]);
 assert.deepStrictEqual(P.migrate(mig), mig, 'idempotent');
-assert.strictEqual(P.migrate(null), null); assert.strictEqual(P.migrate({ v: 3, cap: {}, log: [] }), null); assert.strictEqual(P.migrate({ cap: {}, log: [] }), null);
+assert.strictEqual(P.migrate(null), null); assert.strictEqual(P.migrate({ v: 4, cap: {}, log: [] }), null); assert.strictEqual(P.migrate({ cap: {}, log: [] }), null);
 const nm = P.migrate({ v: 1, cap: { std: 10, uneven: 5, squat: 15, bulg: 5 }, log: [{ date: '2026-09-01', sets: [] }], prefs: {} }, day(0)); assert.deepStrictEqual([nm.cap0, nm.testAt], [nm.cap, '2026-09-01']);
 const ns = P.migrate({ v: 1, cap: { std: 10, uneven: 5, squat: 15, bulg: 5 }, log: [] }, day(0)); assert.strictEqual(ns.testAt, P.dateKey(day(0)));
 const ms = P.buildSession(mig, day(3), 'normal'); // Wednesday: mixed, at the archer level, flipped starting side
 assert.deepStrictEqual(ms.plan.map(x => [x.push, x.tp, x.squat, x.ts]), [['std', 14, 'squat', 19], ['std', 14, 'squat', 19], ['uneven', 6, 'bulg', 5], ['uneven', 7, 'bulg', 6]]);
 assert.strictEqual(ms.steps.find(q => q.v === 'uneven').sec, 3); assert.strictEqual(ms.steps.find(q => q.v === 'uneven').side, 'R'); assert.strictEqual(P.name(mig, 'uneven'), 'Archer push-ups');
-P.finish(mig, run(mig, ms), 'ok'); assert.strictEqual(mig.log.length, 3); assert.strictEqual(mig.cap.std, 25); // ok was 1, this clean session makes 2
+P.finish(mig, run(mig, ms), 'ok'); assert.strictEqual(mig.log.length, 3); assert.strictEqual(mig.cap.std, 24); // ok was 1, this clean session makes 2 of 3
+P.finish(mig, run(mig, P.buildSession(mig, day(5), 'normal')), 'ok'); assert.strictEqual(mig.cap.std, 25);
+// v2 -> v3: rounds 2 becomes 3, 6 stays; a run plan never used starts at 30/30 for 20 minutes; a used or custom one is kept; v3 is left as it is
+const v2 = { v: 2, cap: { std: 10, uneven: 5, squat: 15, bulg: 5 }, log: [{ date: '2026-11-20', dow: 5, kind: 'moderate', energy: 'normal', feel: 'ok', secs: 600, partial: false, sets: [{ v: 'std', side: null, target: 6, done: 6, round: 1 }] }], testAt: '2026-11-20', cap0: { std: 10, uneven: 5, squat: 15, bulg: 5 }, prefs: { rounds: 2 }, run: { pace: 420, mins: 30, custom: false, level: 3, run: 60, walk: 30 } };
+const m2 = P.migrate(v2); assert.deepStrictEqual([m2.v, m2.prefs.rounds, m2.run.level, m2.run.run, m2.run.walk, m2.run.mins], [3, 3, 1, 30, 30, 20]); assert.deepStrictEqual(m2.log, v2.log);
+assert.strictEqual(P.migrate(Object.assign({}, v2, { prefs: { rounds: 6 }, runs: [{ date: '2026-11-21', secs: 1300, run: 60, walk: 30, feel: 'ok', done: true }] })).run.level, 3);
+assert.deepStrictEqual(P.migrate(m2), m2, 'v3 idempotent'); m2.run.mins = 45; assert.strictEqual(P.migrate(m2).run.mins, 45);
 console.log('ENGINE PASS');

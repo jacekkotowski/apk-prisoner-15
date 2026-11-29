@@ -2,10 +2,11 @@
 // Run: node tests/ui.js [output folder]. Needs Playwright for Node.
 const { chromium } = require('playwright'); const path = require('path'), assert = require('assert');
 const P = require('../app/assets/engine.js');
-const STUB = `window.__c=[];window.__rem={on:false,h:6,m:30};window.Android={hasProx:()=>true,prox:on=>__c.push('prox:'+on),cue:k=>__c.push('cue:'+k),keepOn:on=>__c.push('keepOn:'+on),
- runStart:(r,w,t,l)=>{__c.push('run:'+r+','+w+','+t+','+l);window.__run={on:true,phase:'walk',left:12.2,elapsed:300,total:t}},runStop:()=>{__c.push('runStop');window.__run=null},runState:()=>JSON.stringify(window.__run||{on:false}),
+const STUB = `window.__c=[];window.__last=localStorage.getItem('__lastjson');window.__rem={on:false,h:6,m:30};window.Android={hasProx:()=>true,prox:on=>__c.push('prox:'+on),cue:k=>__c.push('cue:'+k),keepOn:on=>__c.push('keepOn:'+on),
+ runStart:(r,w,t,l,wm)=>{__c.push('run:'+r+','+w+','+t+','+l+','+wm);window.__run={on:true,phase:wm?'warm':'walk',left:12.2,elapsed:300,total:t,warm:wm}},runStop:()=>{__c.push('runStop');window.__run=null},runState:()=>JSON.stringify(window.__run||{on:false}),
  setLastDone:d=>__c.push('last:'+d),say:t=>__c.push('say:'+t),exportData:j=>{__c.push('export');window.__exp=j},importData:()=>__c.push('import'),
- getReminder:()=>JSON.stringify(__rem),setReminder:(on,h,m)=>{__rem={on,h,m};__c.push('rem:'+on+','+h+','+m)}};`;
+ getReminder:()=>JSON.stringify(__rem),setReminder:(on,h,m)=>{__rem={on,h,m};__c.push('rem:'+on+','+h+','+m)},
+ getEvening:()=>JSON.stringify(window.__eve||{on:false,h:19,m:0}),setEvening:(on,h,m)=>{window.__eve={on,h,m};__c.push('eve:'+on+','+h+','+m)},runLast:()=>window.__last||'{}',runClear:()=>{__c.push('runClear');window.__last=null;localStorage.removeItem('__lastjson')},askNotify:()=>__c.push('askNotify'),openAppSettings:()=>__c.push('settings')};`;
 (async () => {
   const out = process.argv[2] || __dirname, shot = n => path.join(out, n);
   const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 393, height: 830 }, deviceScaleFactor: 2 }), pg = await ctx.newPage();
@@ -19,6 +20,8 @@ const STUB = `window.__c=[];window.__rem={on:false,h:6,m:30};window.Android={has
   const day = async (y, m, d) => { await pg.clock.install({ time: new Date(y, m, d, 6, 30) }); await pg.reload(); };
   // the warm-up half: push-ups, rest, squats, rest, twice (done = the number asked for, skip = the rest); leaves the heavy half's first set
   const warmHalf = async () => { for (let i = 0; i < 2; i++) { await act('done'); await act('skip'); await act('done'); await act('skip'); } };
+  // the rest before the first heavy set: the last standard squats are done, the rest screen shows what comes next
+  const toHeavyRest = async () => { await act('done'); await act('skip'); await act('done'); await act('skip'); await act('done'); await act('skip'); await act('done'); };
   // onboarding
   await pg.screenshot({ path: shot('ui_setup.png') });
   await pg.fill('#c_std', '22'); await pg.fill('#c_squat', '30'); await pg.fill('#c_uneven', '8'); await pg.fill('#c_bulg', '8');
@@ -26,12 +29,12 @@ const STUB = `window.__c=[];window.__rem={on:false,h:6,m:30};window.Android={has
   // the home plan: lines per half, the books and chair text only when the heavy half is in today's session
   assert.ok((await txt('#app')).includes('Monday') && (await txt('#app')).includes('4 rounds'));
   let plan = await txt('.plan'); assert.ok(plan.includes('Push-ups13 · 13') && plan.includes('Uneven push-ups / side6 · 6') && plan.includes('Squats18 · 18') && plan.includes('Bulgarian split squats / leg6 · 6'), plan);
-  assert.ok((await txt('#setup')).includes('stack of books') && (await txt('#setup')).includes('secure chair'));
+  assert.ok(!(await pg.$('#setup')), 'the books text no longer sits on the home screen');
   assert.ok((await pg.$('[data-x=stats]')) && (await pg.$('[data-x=settings]')) && !(await pg.$('[data-x=path]')), 'header links: Record and Setup only');
   await pg.screenshot({ path: shot('ui_home.png') });
   await pg.click('[data-x=exhausted]'); plan = await txt('.plan'); assert.ok(plan.includes('13 · 13') && !plan.includes('Uneven') && !(await pg.$('#setup')) && (await txt('#app')).includes('2 rounds'), plan); await pg.click('[data-x=normal]');
   // one tap to start; warm-up counts down and can be skipped
-  await act('start'); assert.strictEqual(await txt('#ex'), 'Warm up'); await pg.clock.runFor(5000); assert.ok(/0:5[56]/.test(await txt('#num'))); await act('skip');
+  await act('start'); assert.strictEqual(await txt('#ex'), 'Neck turns'); assert.ok(await pg.$('#tap svg.fig'), 'the warm-up move has a drawing'); assert.ok(/1:30/.test(await txt('#num'))); await pg.clock.runFor(5000); assert.ok(/1:2[3-6]/.test(await txt('#num')), await txt('#num')); await pg.screenshot({ path: shot('ui_warmup.png') }); await act('skip');
   // push-ups: the marked pad counts at first contact; a second contact in the same instant is bounce
   assert.strictEqual(await txt('#ex'), 'Push-ups'); assert.strictEqual(await txt('#doneb'), 'Did all 13'); assert.ok((await txt('#app')).includes('Round 1 / 4'));
   assert.ok(await pg.isVisible('#tap.pad') && (await txt('#tap')).includes('NOSE ON THE PAD'));
@@ -51,11 +54,12 @@ const STUB = `window.__c=[];window.__rem={on:false,h:6,m:30};window.Android={has
   // a shortened session is recorded as work done
   assert.ok((await txt('#app')).includes('Work done') && (await txt('#app')).includes('3 of 12 sets')); await pg.screenshot({ path: shot('ui_done.png') });
   await act('feel'); let s = await state();
-  assert.deepStrictEqual(s.log[0].sets.map(x => x.done), [13, 17, 13]); assert.ok(s.log[0].partial && !s.active && s.cap.std === 22 && s.v === 2);
+  assert.deepStrictEqual(s.log[0].sets.map(x => x.done), [13, 17, 13]); assert.ok(s.log[0].partial && !s.active && s.cap.std === 22 && s.v === 3);
   assert.strictEqual(await txt('#msg'), 'Work recorded.');
-  await pg.click('[data-x=stats]'); assert.ok((await txt('#app')).includes('43')); await pg.screenshot({ path: shot('ui_record.png') }); await pg.click('[data-x=home]');
+  await pg.click('[data-x=stats]'); assert.ok((await txt('#app')).includes('43') && !(await txt('#app')).includes('Left / right')); await pg.screenshot({ path: shot('ui_record.png') }); await pg.click('[data-x=home]');
   // Tuesday: both halves. The second side of a pair asks for exactly what the first side did, never more
-  await day(2026, 10, 17); await act('start'); await act('skip'); await warmHalf();
+  await day(2026, 10, 17); await act('start'); await act('skip'); await toHeavyRest();
+  assert.strictEqual(await txt('#ex'), 'Rest'); assert.ok((await txt('#tap')).includes('Next: uneven push-ups 5, left hand on books') && (await txt('#tap')).includes('stack of books'), await txt('#tap')); assert.ok(await pg.$('#tap svg.fig'), 'the next exercise has a drawing'); await pg.screenshot({ path: shot('ui_rest_next.png') }); await act('skip');
   assert.ok((await txt('#app')).includes('Round 3 / 4')); assert.strictEqual(await txt('#ex'), 'Uneven push-ups'); assert.strictEqual(await txt('#side'), 'Left hand on books'); await pg.screenshot({ path: shot('ui_uneven.png') });
   await hit(); await hit(); await act('done');
   assert.strictEqual(await txt('#side'), 'Right hand on books'); assert.ok((await pg.evaluate('__c')).includes('say:Right hand. 2.')); assert.ok((await txt('#tap')).includes('Target 2')); assert.strictEqual(await txt('#doneb'), 'Did all 2'); await pg.screenshot({ path: shot('ui_match.png') });
@@ -75,41 +79,57 @@ const STUB = `window.__c=[];window.__rem={on:false,h:6,m:30};window.Android={has
   assert.ok((await txt('#app')).includes('How did it feel')); await pg.click('[data-x=ok]'); s = await state();
   assert.deepStrictEqual(s.log[3].sets.slice(-2).map(x => x.side + x.done), ['R2', 'L2']); assert.ok(s.log[3].secs < 960);
   // Saturday, after a missed day: the short session is standard only; chosen normal, finishing early in the middle of a pair asks for the other side first
-  await day(2026, 10, 21); assert.ok((await txt('#msg')).startsWith('Missed a day') && (await txt('#app')).includes('2 rounds') && !(await pg.$('#setup')));
+  await day(2026, 10, 21); assert.ok((await txt('#msg')).startsWith('Welcome back') && (await txt('#app')).includes('2 rounds') && !(await pg.$('#setup')));
   await pg.click('[data-x=normal]'); await act('start'); await act('skip'); await warmHalf(); await hit(); await hit(); await hit(); await act('finish'); assert.ok((await txt('#tap')).includes('Target 3'));
   await act('finish'); assert.ok((await txt('#app')).includes('Work done')); await pg.click('[data-x=ok]');
   // run tab: the pace sets the starting step, own run/walk is possible, the timer runs on the Android side and goes past the target
   await pg.click('[data-x=run]'); assert.ok(await pg.isVisible('.tabs')); assert.strictEqual(await txt('#advice'), 'First run: any day.');
-  assert.strictEqual(await txt('#r_pace'), '7:00'); assert.strictEqual(await txt('#r_run'), '1:00'); assert.ok(!(await pg.$('#detect')) && !(await pg.$('#rmv')), 'no step detection on the Run tab');
+  // the first visit asks for notifications once; a new plan starts at 30/30 for 20 minutes; the setup screen is short, the rest is under Adjust
+  assert.deepStrictEqual((await pg.evaluate('__c')).filter(x => x === 'askNotify').length, 1); assert.strictEqual((await state()).prefs.asked, true);
+  assert.ok((await txt('#app')).includes('Run 0:30 · walk 0:30 · 20 min') && (await txt('#app')).includes('Step 2 of 9') && (await txt('#app')).includes('A 3-minute brisk walk starts every run.'));
+  assert.ok(await pg.isVisible('#loud') && await pg.isVisible('[data-a=rtest]') && !(await pg.isVisible('#r_pace')) && !(await pg.evaluate("document.querySelector('details').open")), 'Adjust is folded');
+  assert.ok((await txt('#app')).includes('set the battery for Prisoner 15 to Unrestricted')); await act('appSettings'); assert.ok((await pg.evaluate('__c')).includes('settings')); await pg.screenshot({ path: shot('ui_run.png') });
+  await pg.click('summary'); assert.ok(await pg.isVisible('#r_pace')); await pg.screenshot({ path: shot('ui_run_adjust.png') });
+  await act('runStart'); assert.ok((await pg.evaluate('__c')).includes('run:30,30,1200,false,180'), 'a new plan: 30/30, 20 minutes, 3 minutes of warm-up walk'); await pg.evaluate('window.__run=null'); await pg.clock.runFor(500); assert.ok(await pg.isVisible('#r_pace'), 'Adjust stays open');
+  assert.strictEqual(await txt('#r_pace'), '7:00'); assert.strictEqual(await txt('#r_run'), '0:30'); assert.ok(!(await pg.$('#detect')) && !(await pg.$('#rmv')), 'no step detection on the Run tab');
   for (let i = 0; i < 4; i++) await pg.click('[data-x="pace,-1"]'); assert.strictEqual(await txt('#r_pace'), '6:00'); assert.strictEqual(await txt('#r_run'), '1:30');
   await pg.fill('#mm', '8:00'); await act('rmile'); assert.strictEqual(await txt('#r_pace'), '7:40'); assert.strictEqual(await txt('#r_run'), '0:30');
   await pg.click('[data-x="run,1"]'); assert.strictEqual(await txt('#r_run'), '0:35'); await act('rreset'); assert.strictEqual(await txt('#r_run'), '0:30');
-  await pg.click('[data-x="mins,-1"]'); await pg.check('#loud'); assert.strictEqual((await state()).prefs.loud, true); await pg.screenshot({ path: shot('ui_run.png') });
-  await act('rtest'); assert.ok((await pg.evaluate('__c')).includes('run:3,3,6,true')); await pg.evaluate('window.__run=null'); await pg.clock.runFor(500); await pg.uncheck('#loud');
-  await act('runStart'); assert.strictEqual(await txt('#ex'), 'walk'); assert.strictEqual(await txt('#num'), '0:13'); assert.ok((await txt('#rtot')).includes('5:00 of 25:00')); await pg.screenshot({ path: shot('ui_running.png') });
+  await pg.click('[data-x="mins,1"]'); await pg.check('#loud'); assert.strictEqual((await state()).prefs.loud, true); 
+  await act('rtest'); assert.ok((await pg.evaluate('__c')).includes('run:3,3,6,true,0')); await pg.evaluate('window.__run=null'); await pg.clock.runFor(500); await pg.uncheck('#loud');
+  await act('runStart'); assert.strictEqual(await txt('#ex'), 'Warm-up walk'); assert.ok((await txt('#tap')).includes('Brisk walk first.')); await pg.evaluate("__run.phase='walk'"); await pg.clock.runFor(500); assert.strictEqual(await txt('#ex'), 'walk'); assert.strictEqual(await txt('#num'), '0:13'); assert.ok((await txt('#rtot')).includes('5:00 of 25:00')); await pg.screenshot({ path: shot('ui_running.png') });
   await pg.evaluate('__run.elapsed=1700'); await pg.clock.runFor(500); assert.ok((await txt('#rtot')).includes('target reached'));
   // stopping after 28 minutes: a done run; the app asks how it felt; two comfortable done runs step up
-  await act('runStop'); assert.ok((await txt('#app')).includes('Run done') && !(await txt('#app')).includes('steps')); await pg.screenshot({ path: shot('ui_rundone.png') }); await pg.click('[data-x=ok]');
-  assert.strictEqual(await txt('#advice'), 'Run logged.'); assert.ok((await pg.evaluate('__c')).includes('run:30,30,1500,false'));
-  await act('runStart'); await pg.evaluate('__run.elapsed=1250'); await act('runStop'); await pg.click('[data-x=easy]');
+  await act('runStop'); assert.strictEqual(await txt('#rstop'), 'Tap again to stop'); assert.ok(!(await pg.evaluate('__c')).includes('runStop')); await act('runStop'); assert.ok((await pg.evaluate('__c')).includes('runStop'));
+  assert.ok((await txt('#app')).includes('Run done') && !(await txt('#app')).includes('steps') && !(await txt('#app')).includes('Saved from the timer')); await pg.screenshot({ path: shot('ui_rundone.png') }); await pg.click('[data-x=ok]');
+  assert.strictEqual(await txt('#advice'), 'Run logged.'); assert.ok((await pg.evaluate('__c')).includes('run:30,30,1500,false,180'));
+  await act('runStart'); await pg.evaluate('__run.elapsed=1250'); await act('runStop'); await act('runStop'); await pg.click('[data-x=easy]');
   assert.ok((await txt('#advice')).startsWith('Step up')); assert.strictEqual(await txt('#r_run'), '0:45');
   // a 10-minute run is logged as short and moves nothing; a run under a minute is not logged; the app reopened on a pending run asks again
-  await act('runStart'); await pg.evaluate('__run.elapsed=600'); await act('runStop'); assert.ok((await txt('#app')).includes('Short run')); await pg.reload(); assert.ok((await txt('#app')).includes('Short run')); await pg.click('[data-x=hard]');
-  assert.strictEqual(await txt('#r_run'), '0:45'); await act('runStart'); await pg.evaluate('__run.elapsed=20'); await act('runStop'); assert.ok(await pg.$('[data-a=runStart]'));
+  await act('runStart'); await pg.evaluate('__run.elapsed=600'); await act('runStop'); await act('runStop'); assert.ok((await txt('#app')).includes('Short run')); await pg.reload(); assert.ok((await txt('#app')).includes('Short run')); await pg.click('[data-x=hard]');
+  assert.strictEqual(await txt('#r_run'), '0:45'); await act('runStart'); await pg.evaluate('__run.elapsed=20'); await act('runStop'); await act('runStop'); assert.ok(await pg.$('[data-a=runStart]'));
   s = await state(); assert.deepStrictEqual(s.runs.map(r => [r.secs, r.done, r.feel]), [[1700, true, 'ok'], [1250, true, 'easy'], [600, false, 'hard']]); assert.ok(s.runs.every(r => r.steps === undefined && r.km === undefined), 'runs hold no steps any more');
   await pg.click('[data-x=stats]'); assert.ok((await txt('#app')).includes('28:20') && (await txt('#app')).includes('hard, short') && !(await txt('#app')).includes(' km')); await pg.screenshot({ path: shot('ui_record2.png') }); await pg.click('[data-x=home]');
+  // a run that ended without our Stop (killed, 3-hour stop, Stop from the notification) is picked up when the app opens; never lost, never twice
+  await pg.evaluate("localStorage.__lastjson='{\"date\":\"2026-11-16\",\"elapsed\":1500,\"run\":30,\"walk\":30,\"open\":true}'"); await pg.reload();
+  assert.ok((await txt('#app')).includes('Run done') && (await txt('#app')).includes('Saved from the timer.') && (await txt('#app')).includes('25:00'), 'restored run'); assert.ok((await pg.evaluate('__c')).includes('runClear'));
+  await pg.reload(); assert.ok((await txt('#app')).includes('Run done'), 'the restored run waits for the answer'); await act('runDiscard'); assert.strictEqual(await txt('#rdisc'), 'Tap again to discard'); await act('runDiscard');
+  assert.ok(await pg.$('[data-a=runStart]') && (await state()).runs.length === 3 && !(await state()).pendingRun);
+  await pg.evaluate("localStorage.__lastjson='{\"date\":\"2026-11-16\",\"elapsed\":40,\"run\":30,\"walk\":30,\"open\":false}'"); await pg.reload();
+  assert.ok(!(await pg.evaluate('S.pendingRun')) && (await pg.evaluate('__c')).includes('runClear'), 'a run under a minute is dropped');
   await day(2026, 10, 22); await pg.click('[data-x=run]'); assert.ok((await txt('#advice')).startsWith('Ran yesterday'));
   await day(2026, 10, 23); await pg.click('[data-x=run]'); assert.strictEqual(await txt('#advice'), 'Run day.'); assert.strictEqual(await pg.evaluate('back()'), true);
   assert.ok(await pg.isVisible('.tabs')); await pg.screenshot({ path: shot('ui_home2.png') });
-  // setup: choices apply at once and keep typed capacities; rounds stay even and inside the time limit; no ladders, no detection
-  await pg.click('[data-x=settings]'); await pg.fill('#c_std', '25'); await pg.click('[data-x="count,both"]'); await pg.click('[data-x="sens,normal"]'); await pg.click('[data-x="rounds,6"]');
+  // setup: choices apply at once and keep typed capacities; rounds 3 to 6 (odd allowed) and inside the time limit; no ladders, no detection
+  await pg.click('[data-x=settings]'); await pg.fill('#c_std', '25'); await pg.click('[data-x="count,both"]'); await pg.click('[data-x="sens,normal"]'); await pg.click('[data-x="rounds,5"]'); await pg.fill('#e_t', '19:30'); await pg.check('#e_on');
   assert.strictEqual(await pg.inputValue('#c_std'), '25'); assert.ok(!(await pg.$('[data-x^="light,"]')) && !(await pg.$('[data-p=detect]')) && !/ladder|detect/i.test(await txt('#app')), 'no ladder or detection controls');
   await pg.screenshot({ path: shot('ui_setup2.png') }); await act('saveSet'); s = await state();
-  assert.deepStrictEqual([s.prefs.count, s.prefs.sens, s.prefs.rounds, s.cap.std], ['both', 'normal', 6, 25]); assert.ok(!('light' in s.prefs) && !('detect' in s.prefs));
-  assert.ok((await txt('#msg')).startsWith('Missed a day') && (await txt('#app')).includes('2 rounds')); await pg.click('[data-x=normal]');
-  const rounds = +(/(\d) rounds/.exec(await txt('#app'))[1]); assert.ok(rounds % 2 === 0 && rounds >= 4, 'rounds ' + rounds);
+  assert.deepStrictEqual([s.prefs.count, s.prefs.sens, s.prefs.rounds, s.cap.std], ['both', 'normal', 5, 25]); assert.ok((await pg.evaluate('__c')).includes('eve:true,19,30'), 'the evening reminder is saved through the Android side'); assert.ok(!('light' in s.prefs) && !('detect' in s.prefs));
+  assert.ok((await txt('#msg')).startsWith('Welcome back') && (await txt('#app')).includes('2 rounds')); await pg.click('[data-x=normal]');
+  assert.ok((await txt('.mute.up')).includes('5 rounds') || (await txt('#msg')).includes('5 rounds do not fit'), 'five rounds, or the cut is said: ' + await txt('#msg'));
+  { const r = +(/(\d) rounds/.exec(await txt('.mute.up'))[1]); assert.ok(r >= 3 && r <= 6, 'rounds ' + r); }
   // both: a nose touch counted this approach is not counted again by the sensor; the sensor alone still counts
-  await act('start'); await pg.clock.runFor(1000); assert.ok((await txt('#tap')).includes('Warm up')); await pg.clock.runFor(60000);
+  await act('start'); await pg.clock.runFor(1000); assert.strictEqual(await txt('#ex'), 'Neck turns'); await pg.clock.runFor(90000);
   { const c = await pg.evaluate('__c'), i3 = c.indexOf('say:3'), i2 = c.indexOf('say:2'), i1 = c.indexOf('say:1'); assert.ok(i3 > 0 && i2 > i3 && i1 > i2, 'countdown 3 2 1: ' + c.filter(x => x.startsWith('say:')));
     assert.ok(c.some(x => x.startsWith('say:Round 1. Push-ups. ') && x.includes('Crush the floor. Glutes tight. Breathe out sharp.')), 'first set spoken'); assert.ok((await txt('#tcue')).startsWith('Crush the floor')); }
   assert.ok(await pg.$('#tap.pad'));
@@ -128,7 +148,7 @@ const STUB = `window.__c=[];window.__rem={on:false,h:6,m:30};window.Android={has
   s = await state(); assert.deepStrictEqual([s.cap.std, s.cap.squat, s.cap.uneven, s.testAt], [20, sq + 2, 5, '2026-12-14']); assert.ok(!(await pg.$('#testb')));
   assert.ok((await pg.evaluate('__c')).includes('last:2026-12-14')); await pg.screenshot({ path: shot('ui_home3.png') });
   // Sunday: one sentence about the week
-  await day(2026, 11, 20); assert.ok(/^Missed a day/.test(await txt('#msg'))); // the missed day comes before the Sunday sentence
+  await day(2026, 11, 20); assert.ok(/^Welcome back/.test(await txt('#msg'))); // the missed day comes before the Sunday sentence
   // voice off: nothing is spoken
   await pg.click('[data-x=settings]'); await pg.uncheck('[data-p=voice]'); await act('saveSet'); assert.strictEqual((await state()).prefs.voice, false);
   await act('start'); await act('skip'); assert.ok(!(await pg.evaluate('__c')).some(c => c.startsWith('say:'))); await act('finish');
@@ -137,23 +157,23 @@ const STUB = `window.__c=[];window.__rem={on:false,h:6,m:30};window.Android={has
   assert.ok((await txt('#app')).includes('Ready for the next step.') && await pg.isVisible('#up_uneven') && !(await pg.$('#up_bulg')) && (await txt('#up_uneven')) === 'Next step'); await pg.screenshot({ path: shot('ui_path.png') });
   await pg.click('#up_uneven'); assert.strictEqual((await state()).path, undefined); assert.ok((await txt('#up_uneven')).includes('Tap again')); await pg.click('#up_uneven');
   s = await state(); assert.deepStrictEqual([s.path.uneven, s.cap.uneven, s.best.uneven], [1, 5, 0]); assert.ok((await txt('#ps_uneven')).includes('Hands wide')); assert.ok(await pg.$('[data-a=stepBack]'));
-  await day(2026, 11, 22); await pg.click('[data-x=normal]'); assert.ok((await txt('.plan')).includes('Archer push-ups') && (await txt('#setup')).includes('Hands wide')); await act('start'); await act('skip'); await warmHalf();
+  await day(2026, 11, 22); await pg.click('[data-x=normal]'); assert.ok((await txt('.plan')).includes('Archer push-ups') && !(await pg.$('#setup'))); await act('start'); await act('skip'); await toHeavyRest(); assert.ok((await txt('#tap')).includes('Hands wide') && !(await pg.$('#tap svg.fig')), 'path step: its own setup sentence, no drawing'); await act('skip');
   assert.strictEqual(await txt('#ex'), 'Archer push-ups'); assert.ok((await txt('#side')).includes('working arm')); await act('finish'); await pg.click('[data-x=ok]');
   await pg.click('[data-x=stats]'); await pg.click('[data-a=stepBack]'); s = await state(); assert.deepStrictEqual([s.path.uneven, s.cap.uneven], [0, 9]); assert.ok((await txt('#app')).includes('opens at 10')); await pg.click('[data-x=home]');
   // backup: saved through the Android side; a loaded file replaces the history only after a second tap, and junk is refused
-  await pg.click('[data-x=settings]'); await act('backup'); const exp = JSON.parse(await pg.evaluate('__exp')); assert.strictEqual(exp.cap.std, 20); assert.strictEqual(exp.v, 2);
+  await pg.click('[data-x=settings]'); await act('backup'); const exp = JSON.parse(await pg.evaluate('__exp')); assert.strictEqual(exp.cap.std, 20); assert.strictEqual(exp.v, 3);
   await pg.evaluate('onBackup(true)'); assert.strictEqual(await txt('#smsg'), 'Backup saved.'); await pg.screenshot({ path: shot('ui_setup3.png') });
   await act('restore'); assert.ok(!(await pg.evaluate('__c')).includes('import')); await act('restore'); assert.ok((await pg.evaluate('__c')).includes('import'));
   await pg.evaluate('onImport("junk")'); assert.strictEqual(await txt('#smsg'), 'That did not work.'); assert.strictEqual((await state()).cap.std, 20);
-  await pg.evaluate('onImport(JSON.stringify({ v: 3, cap: {}, log: [] }))'); assert.strictEqual(await txt('#smsg'), 'That did not work.');
+  await pg.evaluate('onImport(JSON.stringify({ v: 4, cap: {}, log: [] }))'); assert.strictEqual(await txt('#smsg'), 'That did not work.');
   // a backup from v1.0 or older (v 1, with the ladder and detection prefs) is accepted and upgraded
   const v1 = JSON.parse(JSON.stringify(exp)); v1.v = 1; v1.cap.std = 40; v1.log = v1.log.slice(0, 2); v1.prefs.light = 'ladder'; v1.prefs.detect = true; await pg.evaluate(j => onImport(j), JSON.stringify(v1));
-  s = await state(); assert.ok(s.v === 2 && s.cap.std === 40 && s.log.length === 2 && !('light' in s.prefs) && !('detect' in s.prefs) && (await txt('#msg')) === 'Backup loaded.');
+  s = await state(); assert.ok(s.v === 3 && s.cap.std === 40 && s.log.length === 2 && !('light' in s.prefs) && !('detect' in s.prefs) && (await txt('#msg')) === 'Backup loaded.');
   // a v0.8 state already on the phone is upgraded when the app opens
   await pg.evaluate(j => localStorage.setItem('p15', j), JSON.stringify(Object.assign({}, v1, { prefs: Object.assign({}, v1.prefs, { light: 'ladder', detect: true }) }))); await pg.reload();
-  s = await state(); assert.ok(s.v === 2 || (await pg.evaluate('S.v')) === 2); assert.ok(!('light' in (await pg.evaluate('S.prefs'))));
+  s = await state(); assert.ok(s.v === 3 || (await pg.evaluate('S.v')) === 3); assert.ok(!('light' in (await pg.evaluate('S.prefs'))));
   // the message line: the first that applies, in this order
-  //   resume > test day due > missed day > next path step ready > Sunday sentence > milestone > comeback line
+  //   resume > test day due > missed day > Sunday sentence or recovery line > still today > rounds cut > next path step ready > milestone > comeback line
   const logTo = (n, last) => Array.from({ length: n }, (_, i) => { const d = new Date(last); d.setDate(d.getDate() - i); return { date: P.dateKey(d), dow: d.getDay(), kind: 'moderate', energy: 'normal', feel: 'ok', secs: 100, partial: false, sets: [{ v: 'std', side: null, target: 5, done: 5, round: 1 }] }; }).reverse();
   const msgOn = async (mut, y, m, d) => {
     const q = P.newState(); q.cap = { std: 25, uneven: 8, squat: 30, bulg: 8 }; q.cap0 = { std: 20, uneven: 8, squat: 30, bulg: 8 };
@@ -164,11 +184,26 @@ const STUB = `window.__c=[];window.__rem={on:false,h:6,m:30};window.Android={has
   assert.strictEqual(await msgOn(() => {}, ...WED), 'Since day 1: Push-ups 20 → 25', 'comeback line');
   assert.strictEqual(await msgOn(q => { q.log = logTo(7, new Date(2027, 0, 5)); }, ...WED), '7 days. First week served.', 'milestone before the comeback line');
   assert.ok((await msgOn(q => { q.log = logTo(7, new Date(2027, 0, 9)); }, ...SUN)).startsWith('This week: '), 'Sunday sentence before the milestone');
-  assert.strictEqual(await msgOn(q => { q.cap.uneven = 10; q.log = logTo(7, new Date(2027, 0, 9)); }, ...SUN), 'Next step ready: see Record.', 'next step before the Sunday sentence');
-  assert.ok((await msgOn(q => { q.cap.uneven = 10; q.log = logTo(7, new Date(2027, 0, 5)); }, ...SUN)).startsWith('Missed a day'), 'missed day before the next step');
+  assert.ok((await msgOn(q => { q.cap.uneven = 10; q.log = logTo(7, new Date(2027, 0, 9)); }, ...SUN)).startsWith('This week: '), 'Sunday sentence before the next step');
+  assert.strictEqual(await msgOn(q => { q.cap.uneven = 10; }, ...WED), 'Next step ready: see Record.', 'next step before milestone and comeback line');
+  assert.ok((await msgOn(q => { q.cap.uneven = 10; q.log = logTo(7, new Date(2027, 0, 5)); }, ...SUN)).startsWith('Welcome back'), 'missed day before the next step');
   assert.ok((await msgOn(q => { q.cap.uneven = 10; q.log = logTo(7, new Date(2027, 0, 5)); q.testAt = '2026-11-01'; }, ...SUN)).startsWith('Test day is due'), 'test day before the missed day');
   assert.strictEqual(await msgOn((q, today) => { q.testAt = '2026-11-01'; q.active = P.buildSession(q, today, 'normal'); }, ...WED), 'Session under way. Resume it.', 'resume first');
   assert.strictEqual(await msgOn(q => { q.cap0 = q.cap; }, ...WED), '', 'nothing to say, nothing shown');
+  // Sunday: no energy row (two easy rounds, nothing to choose), the recovery or week sentence; an evening with nothing done says so kindly
+  assert.ok(!!(await msgOn(() => {}, ...SUN)) && !(await pg.$('[data-a=energy]')) && (await txt('#app')).includes('2 rounds') && (await txt('#app')).includes('easy recovery'), 'Sunday has no energy row'); await pg.screenshot({ path: shot('ui_sunday.png') });
+  assert.strictEqual(await msgOn(q => { q.log = []; }, 2027, 0, 10), 'Recovery day: two easy rounds. A walk or run counts too.');
+  await pg.evaluate(j => localStorage.setItem('p15', j), JSON.stringify(Object.assign(P.newState(), { cap: { std: 25, uneven: 8, squat: 30, bulg: 8 }, cap0: { std: 25, uneven: 8, squat: 30, bulg: 8 }, testAt: '2027-01-05', log: logTo(10, new Date(2027, 0, 5)) })));
+  await pg.clock.install({ time: new Date(2027, 0, 6, 18, 0) }); await pg.reload(); assert.strictEqual(await txt('#msg'), 'Still today. Even two easy rounds count.');
+  // the capacity rises only after three clean sessions in a row
+  await pg.evaluate(j => localStorage.setItem('p15', j), JSON.stringify(Object.assign(P.newState(), { cap: { std: 25, uneven: 8, squat: 30, bulg: 8 }, cap0: { std: 25, uneven: 8, squat: 30, bulg: 8 }, testAt: '2027-01-10' })));
+  for (let d = 11; d <= 13; d++) {
+    await day(2027, 0, d); await act('start'); await act('skip');
+    for (let i = 0; i < 60 && (await pg.$('#ex')); i++) await act((await pg.$('#doneb')) ? 'done' : 'skip');
+    assert.ok((await txt('#app')).includes('Day served')); await pg.click('[data-x=ok]'); s = await state();
+    assert.strictEqual(s.cap.std, d < 13 ? 25 : s.cap.std, 'day ' + d); if (d < 13) assert.strictEqual(s.cap.squat, 30, 'no rise before the third clean session');
+  }
+  s = await state(); assert.ok(s.cap.std > 25 || s.cap.squat > 30, 'three clean sessions raise a capacity: ' + JSON.stringify(s.cap));
   const fits = await pg.evaluate('document.documentElement.scrollWidth<=window.innerWidth');
   assert.ok(fits && !errs.length, 'layout or script errors: ' + errs);
   console.log('UI PASS'); await b.close();

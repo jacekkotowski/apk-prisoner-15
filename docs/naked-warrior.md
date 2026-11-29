@@ -21,8 +21,8 @@ Summary below comes from secondary sources (StrongFirst articles, book summaries
 
 ## Owner's rules that override anything taken from the book
 
-- Rounds are always even (2, 4 or 6).
-- One-sided exercises: equal repetitions on both sides, always in pairs.
+- Rounds on a normal day: 3 to 6, odd allowed (changed 2026-11-29; before that always even). Exhausted and Sunday: 2.
+- One-sided exercises (the pairs stay): equal repetitions on both sides, always in pairs.
 - No static back exercises. Absolute survival minimum. A session never exceeds 15 minutes.
 
 ## In the app

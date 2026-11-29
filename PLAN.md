@@ -2,13 +2,11 @@
 
 For a stressed person who used to be fit. The aim is that he keeps coming back: the app shows the comeback, forgives a missed day, and never becomes one more demand.
 
-## Status: v1.1.0 (mixed sessions, decluttered)
+## Status: v1.2.0 (coach and UX review, safer run)
 
-Done: Strength tab (push-ups and squats, every session in two halves: the first 2 rounds standard push-ups and squats, the rest uneven push-ups and Bulgarian split squats, even rounds, equal sides, nose pad, 15-minute cap, progression of every variation, morning reminder), Run tab (Galloway run/walk steps, spoken timer with the screen off, loud cues, flexible length, run log), Record with the Path section (six steps toward the one-arm push-up and the pistol, you move up by choice once the capacity reaches 10, the capacity then restarts at half), the v0.6 workout voice, and the v0.5 "Comeback" set (test day every four weeks, never miss twice, Sunday weekly sentence, milestones, backup to and from a file). The home screen has one message line. The saved state is upgraded by `migrate()` (v 2); backups with v 1 or 2 load.
+Done: rounds 3 to 6 chosen in Setup (odd allowed, rounds 1-2 standard, 3+ heavy pairs), exhausted and Sunday as 2 easy rounds that move nothing, strong = one more round, time fitted with a learned pace and 30 s heavy rests, capacity up after 3 clean sessions, a 90 s guided joint warm-up with our own drawings and voice, the setup sentence on the rest screen, a kinder message line (missed day, Sunday, evening), an optional evening reminder, and on the Run tab: 3-minute warm-up walk, a new plan at 30/30 for 20 minutes, two-tap Stop and Discard, Stop in the notification, a run that ended without Stop restored as Run done, a shorter setup screen with Adjust folded, a battery hint, a notification permission request on the first visit. State v 3; backups v 1-3 load. The review is in `docs/review-2026-11-29.md`.
 
-Not yet confirmed on a phone: the mixed session, the message line, the Path inside Record, the migration of the real v0.8 history, the workout voice and the 3-2-1, nose pad, loud cues, a full run with the screen off, the reminder and its missed-day text, the backup file picker.
-
-Notes: test day treats the stopped set (form slows, not failure) as the new capacity; targets stay a fraction of it. The comeback line starts from the first capacities stored, or from the capacities at the time of the v0.5 update for older histories.
+Not confirmed on a phone: everything new above, especially all the run changes (timer progress, notification Stop, restore after the app is killed, warm-up walk cue), the warm-up voice and drawings, the evening reminder, the migration of the real history (rounds 2 becomes 3).
 
 ## v0.6 "Eyes-free" (done)
 
@@ -18,8 +16,8 @@ Cue wording is ours, from general knowledge of the book's techniques, not checke
 
 ## Open now
 
-1. **Release v1.1.0 on GitHub:** the Release workflow (secrets `KEYSTORE_B64` and `KS_PASS`, README section Releases) after the branch is merged. Save a backup in the old version before installing.
-2. **Phone test:** a mixed session, the message line, Record with the Path, the real history after the update, nose pad, workout voice and 3-2-1, loud run cues, a full run with the screen off, the reminder and its missed-day text, backup file picker. What breaks decides the next build.
+1. **Phone test** with `docs/run-test.md` (run) and a normal week of sessions (warm-up, rest drawings, rounds cut message, evening reminder). What breaks decides the next build.
+2. **Release v1.2.0 on GitHub:** commit, tag `v1.2.0`, the Release workflow. Save a backup in the old version before installing.
 
 ## Later, only if the owner asks
 

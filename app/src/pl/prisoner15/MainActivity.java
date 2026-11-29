@@ -71,6 +71,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             return in;
         });
         setContentView(root);
+        RunService.restoreStaleAlarm(this);
         web.loadUrl("file:///android_asset/index.html");
         Reminder.schedule(this);
     }
@@ -139,12 +140,22 @@ public class MainActivity extends Activity implements SensorEventListener {
             runOnUiThread(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
         }
 
-        @JavascriptInterface public void runStart(int run, int walk, int total, boolean loud) {
-            startForegroundService(new android.content.Intent(MainActivity.this, RunService.class).putExtra("run", run).putExtra("walk", walk).putExtra("total", total).putExtra("loud", loud));
+        @JavascriptInterface public void runStart(int run, int walk, int total, boolean loud, int warm) {
+            startForegroundService(new android.content.Intent(MainActivity.this, RunService.class).putExtra("run", run).putExtra("walk", walk).putExtra("total", total).putExtra("loud", loud).putExtra("warm", warm));
+        }
+        @JavascriptInterface public void runStop() {
+            RunService.cleared = true; RunService.prefs(MainActivity.this).edit().remove("last").apply();
+            stopService(new android.content.Intent(MainActivity.this, RunService.class)); RunService.on = false;
+        }
+        @JavascriptInterface public String runLast() { return RunService.on ? "{}" : RunService.prefs(MainActivity.this).getString("last", "{}"); }
+        @JavascriptInterface public void runClear() { RunService.prefs(MainActivity.this).edit().remove("last").apply(); }
+        @JavascriptInterface public void askNotify() {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
                 runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2));
         }
-        @JavascriptInterface public void runStop() { stopService(new android.content.Intent(MainActivity.this, RunService.class)); RunService.on = false; }
+        @JavascriptInterface public void openAppSettings() {
+            try { startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))); } catch (RuntimeException e) { /* no settings screen */ }
+        }
         @JavascriptInterface public String runState() { return RunService.state(); }
 
         @JavascriptInterface public void say(String text) {
@@ -172,6 +183,16 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         @JavascriptInterface public String getReminder() {
             return "{\"on\":" + Reminder.on(MainActivity.this) + ",\"h\":" + Reminder.hour(MainActivity.this) + ",\"m\":" + Reminder.minute(MainActivity.this) + "}";
+        }
+
+        @JavascriptInterface public String getEvening() {
+            return "{\"on\":" + Reminder.eOn(MainActivity.this) + ",\"h\":" + Reminder.eHour(MainActivity.this) + ",\"m\":" + Reminder.eMinute(MainActivity.this) + "}";
+        }
+
+        @JavascriptInterface public void setEvening(boolean on, int h, int m) {
+            Reminder.saveEvening(MainActivity.this, on, h, m);
+            if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1));
         }
 
         @JavascriptInterface public void setReminder(boolean on, int h, int m) {
