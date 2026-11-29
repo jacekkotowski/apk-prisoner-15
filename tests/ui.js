@@ -42,7 +42,7 @@ const STUB = `window.__c=[];window.__last=localStorage.getItem('__lastjson');win
   await hit(); assert.strictEqual(await txt('#num'), '2'); assert.ok(await pg.$('#tap.pad'));
   await act('plus'); await act('minus'); await act('plus'); assert.strictEqual(await txt('#num'), '3'); await pg.screenshot({ path: shot('ui_pushups.png') });
   // pause stops the clock and the pad; leaving the app pauses too
-  const c0 = await txt('#clock'); await act('pause'); await touch(); await pg.clock.runFor(20000); assert.strictEqual(await txt('#num'), '3'); await pg.screenshot({ path: shot('ui_paused.png') }); await pg.click('#veil'); assert.strictEqual(await txt('#clock'), c0);
+  const c0 = await txt('#clock'); await act('pause'); await touch(); await pg.clock.runFor(20000); assert.strictEqual(await txt('#num'), '3'); await pg.screenshot({ path: shot('ui_paused.png') }); assert.strictEqual(await txt('#clock'), c0, 'the clock stands still while paused'); await pg.click('#veil');
   await pg.evaluate('hold()'); assert.ok(await pg.isVisible('#veil')); assert.strictEqual(await pg.evaluate('back()'), true); await pg.click('#veil');
   for (let i = 3; i < 13; i++) await hit(); await pg.clock.runFor(800);
   // reaching the target moves on by itself to the rest, then to squats
