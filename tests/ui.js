@@ -84,13 +84,13 @@ const STUB = `window.__c=[];window.__last=localStorage.getItem('__lastjson');win
   await act('finish'); assert.ok((await txt('#app')).includes('Work done')); await pg.click('[data-x=ok]');
   // run tab: the pace sets the starting step, own run/walk is possible, the timer runs on the Android side and goes past the target
   await pg.click('[data-x=run]'); assert.ok(await pg.isVisible('.tabs')); assert.strictEqual(await txt('#advice'), 'First run: any day.');
-  // the first visit asks for notifications once; a new plan starts at 30/30 for 20 minutes; the setup screen is short, the rest is under Adjust
+  // the first visit asks for notifications once; a new plan starts at 30/30 for 20 minutes; the setup screen is short, the run setup is open
   assert.deepStrictEqual((await pg.evaluate('__c')).filter(x => x === 'askNotify').length, 1); assert.strictEqual((await state()).prefs.asked, true);
   assert.ok((await txt('#app')).includes('Run 0:30 · walk 0:30 · 20 min') && (await txt('#app')).includes('Step 2 of 9') && (await txt('#app')).includes('A 3-minute brisk walk starts every run.'));
-  assert.ok(await pg.isVisible('#loud') && await pg.isVisible('[data-a=rtest]') && !(await pg.isVisible('#r_pace')) && !(await pg.evaluate("document.querySelector('details').open")), 'Adjust is folded');
+  assert.ok(await pg.isVisible('#loud') && await pg.isVisible('[data-a=rtest]') && await pg.isVisible('#r_pace') && await pg.evaluate("document.querySelector('details').open"), 'run setup is open');
   assert.ok((await txt('#app')).includes('set the battery for Prisoner 15 to Unrestricted')); await act('appSettings'); assert.ok((await pg.evaluate('__c')).includes('settings')); await pg.screenshot({ path: shot('ui_run.png') });
-  await pg.click('summary'); assert.ok(await pg.isVisible('#r_pace')); await pg.screenshot({ path: shot('ui_run_adjust.png') });
-  await act('runStart'); assert.ok((await pg.evaluate('__c')).includes('run:30,30,1200,false,180'), 'a new plan: 30/30, 20 minutes, 3 minutes of warm-up walk'); await pg.evaluate('window.__run=null'); await pg.clock.runFor(500); assert.ok(await pg.isVisible('#r_pace'), 'Adjust stays open');
+  assert.ok(await pg.isVisible('#r_pace')); await pg.screenshot({ path: shot('ui_run_adjust.png') });
+  await act('runStart'); assert.ok((await pg.evaluate('__c')).includes('run:30,30,1200,false,180'), 'a new plan: 30/30, 20 minutes, 3 minutes of warm-up walk'); await pg.evaluate('window.__run=null'); await pg.clock.runFor(500); assert.ok(await pg.isVisible('#r_pace'), 'setup stays open');
   assert.strictEqual(await txt('#r_pace'), '7:00'); assert.strictEqual(await txt('#r_run'), '0:30'); assert.ok(!(await pg.$('#detect')) && !(await pg.$('#rmv')), 'no step detection on the Run tab');
   for (let i = 0; i < 4; i++) await pg.click('[data-x="pace,-1"]'); assert.strictEqual(await txt('#r_pace'), '6:00'); assert.strictEqual(await txt('#r_run'), '1:30');
   await pg.fill('#mm', '8:00'); await act('rmile'); assert.strictEqual(await txt('#r_pace'), '7:40'); assert.strictEqual(await txt('#r_run'), '0:30');

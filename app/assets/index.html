@@ -59,7 +59,7 @@ const A = window.Android || { hasProx: () => false, prox() {}, cue() {}, keepOn(
 const F = window.FIGS || { svg: () => '' };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const KIND = { moderate: 'moderate', light: 'light', recovery: 'easy recovery' };
-let warmK = '', S = load(), view = 'home', energy = 'normal', paused = false, cnt = 0, left = 0, det = null, busy = false, note = '', lastT = Date.now(), ticks = 0, armed = false, want = 0, lastRep = 0, runNote = '', lastCount = 0, armStep = '', adjOpen = false;
+let warmK = '', S = load(), view = 'home', energy = 'normal', paused = false, cnt = 0, left = 0, det = null, busy = false, note = '', lastT = Date.now(), ticks = 0, armed = false, want = 0, lastRep = 0, runNote = '', lastCount = 0, armStep = '', adjOpen = true;
 
 function load() {
   let s = null; try { s = JSON.parse(localStorage.getItem('p15')); } catch (e) {}
@@ -230,7 +230,7 @@ const views = {
     <div class="grow scroll">
     <label class="f"><span>Loud cues<br><span class="mute sm">alarm volume, for wind and traffic</span></span><span class="row"><input type="checkbox" id="loud" data-a="loud" ${S.prefs.loud ? 'checked' : ''}><button data-a="rtest">Test</button></span></label>
     ${(S.runs || []).some(x => x.done) ? '' : '<div class="mute sm row sp" style="padding:8px 0"><span>If the timer stops with the screen off, set the battery for Prisoner 15 to Unrestricted.</span><button data-a="appSettings">Settings</button></div>'}
-    <details${adjOpen ? ' open' : ''}><summary class="mute up sm" style="padding:10px 0;cursor:pointer">Adjust</summary>${pm('run', 'Run', P.mmss(r.run))}${pm('walk', 'Walk', P.mmss(r.walk))}${pm('mins', 'Target minutes', r.mins)}
+    <details${adjOpen ? ' open' : ''}><summary class="mute up sm" style="padding:10px 0;cursor:pointer">Setup: run, walk, minutes, pace</summary>${pm('run', 'Run', P.mmss(r.run))}${pm('walk', 'Walk', P.mmss(r.walk))}${pm('mins', 'Target minutes', r.mins)}
     ${pm('pace', 'Easy pace per km', P.mmss(r.pace))}
     <label class="f"><span>or timed 1.6 km<br><span class="mute sm">pace sets the starting step</span></span><span class="row"><input id="mm" inputmode="numeric" placeholder="8:30" style="width:86px"><button data-a="rmile">Set</button></span></label>
     ${r.custom ? '<div style="padding-top:8px"><button class="link" data-a="rreset">Back to the plan</button></div>' : ''}</details></div>
@@ -374,7 +374,7 @@ const acts = {
     go('home');
   },
 };
-app.addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS') adjOpen = e.target.open; }, true); // Adjust stays open while you press + and −
+app.addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS') adjOpen = e.target.open; }, true); // Setup stays open while you press + and −
 app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) acts[b.dataset.a](b.dataset.x); });
 // The nose pad counts at first contact, not on release, so a smeared or very short press still counts. A short gap ignores contact bounce.
 const GAP = { normal: 500, high: 250 };
