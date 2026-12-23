@@ -7,7 +7,7 @@
     bulg: { name: 'Bulgarian split squats', fam: 'squat', sides: 2, sec: 3, sideWord: 'leg in front' },
   };
   // Every session has two halves. Warm-up half: the first WARM_ROUNDS rounds, standard push-ups and squats, a flat share of capacity.
-  // Heavy half: the remaining rounds, uneven push-ups and Bulgarian split squats, a day factor of the one-sided capacity.
+  // Heavy half: the remaining rounds, push-ups and Bulgarian split squats, a day factor of capacity. Any push-up set can be switched to uneven push-ups.
   const WARM_ROUNDS = 2, WARM_FACTOR = 0.6, FACTOR = { moderate: 0.7, light: 0.6 }, STRONG_PLUS = 0.1, LAST_HEAVY = 1.15;
   // REST is the rest in the heavy half and never shrinks: short rests with one-sided work mean sloppy form. Only the warm-up half rests shrink, to REST_STD_MIN.
   const REST = 30, REST_STD_MIN = 20, WARM = 90, WARM_MIN = 60, LIMIT = 900, BUDGET = 810; // seconds; BUDGET leaves slack under the hard 15:00
@@ -44,11 +44,10 @@
   function sessionPlan(state, date, energy, n, scale) {
     const kind = dayPlan(date.getDay()).kind; n = n || rounds(kind, energy, (state.prefs || {}).rounds); scale = scale || 1;
     const f = (FACTOR[kind] || FACTOR.light) + (energy === 'strong' ? STRONG_PLUS : 0), rep = x => Math.max(1, Math.round(x)), cap = v => state.cap[v] * scale;
+    // Push-ups are always planned as normal ones; `up` is the target if that set is switched to uneven push-ups (see switchPush).
     return Array.from({ length: n }, (_, i) => {
-      const round = i + 1;
-      if (round <= WARM_ROUNDS) return { round, push: 'std', squat: 'squat', tp: rep(cap('std') * WARM_FACTOR), ts: rep(cap('squat') * WARM_FACTOR) };
-      const boost = kind === 'moderate' && round === n ? LAST_HEAVY : 1;
-      return { round, push: 'uneven', squat: 'bulg', tp: rep(cap('uneven') * f * boost), ts: rep(cap('bulg') * f * boost) };
+      const round = i + 1, warm = round <= WARM_ROUNDS, k = warm ? WARM_FACTOR : f * (kind === 'moderate' && round === n ? LAST_HEAVY : 1);
+      return { round, push: 'std', squat: warm ? 'squat' : 'bulg', tp: rep(cap('std') * k), ts: rep(cap(warm ? 'squat' : 'bulg') * k), up: rep(cap('uneven') * k) };
     });
   }
   // A rest takes the length of the half the next set belongs to: REST before a heavy set, restStd before a standard one.
@@ -123,6 +122,21 @@
   // One-sided exercises are always done in pairs with the same repetitions on both sides.
   function firstSide(ses, st) { return st.side ? ses.done.find(d => d.v === st.v && d.round === st.round && d.side !== st.side && d.done > 0) : null; }
   function hasFirst(ses, st) { return !!firstSide(ses, st); }
+  // Any push-up set can be done as uneven push-ups (a pair, equal repetitions on both sides) or as normal ones, until its first repetition
+  // is done; once one side of a pair is done the pair is finished. Test day is never switched.
+  function canSwitch(ses) { const st = ses && ses.steps[ses.i]; return !!st && !ses.test && st.t === 'set' && VAR[st.v].fam === 'push' && !firstSide(ses, st); }
+  function switchPush(state, ses) {
+    if (!canSwitch(ses)) return null;
+    const i = ses.i, st = ses.steps[i], row = (ses.plan || [])[st.round - 1] || {};
+    if (st.v === 'std') {
+      const side = (state.flip || {}).uneven ? ['R', 'L'] : ['L', 'R'], sec = info(state, 'uneven').sec, target = row.up || Math.max(1, Math.round(state.cap.uneven * WARM_FACTOR));
+      ses.steps.splice(i, 1, ...side.map(sd => ({ t: 'set', v: 'uneven', side: sd, target, round: st.round, sec })));
+    } else {
+      const other = ses.steps[i + 1], pair = other && other.t === 'set' && other.v === st.v && other.round === st.round;
+      ses.steps.splice(i, pair ? 2 : 1, { t: 'set', v: 'std', side: null, target: row.tp || Math.max(1, Math.round(state.cap.std * WARM_FACTOR)), round: st.round, sec: info(state, 'std').sec });
+    }
+    return ses.steps[i];
+  }
   // Repetitions asked for in this set: the second side of a pair never asks for more than the first side did.
   function target(ses, st) { const f = firstSide(ses, st); return f ? Math.max(1, Math.min(st.target, f.done)) : st.target; }
   // Stores a finished or shortened session and moves the capacities. feel: 'easy' | 'ok' | 'hard'.
@@ -256,6 +270,6 @@
     if (s.cap && !s.testAt) s.testAt = s.log.length ? s.log[0].date : dateKey(today || new Date());
     return s;
   }
-  const api = { MIN_ROUNDS, MAX_ROUNDS, SHORT_ROUNDS, REST_STD_MIN, WARM_MIN, PACE0, RAISE_AFTER, WARMUP, warmMove, normalRounds, pace, minutes, RUN_START, RUN_MINS, RUN_WARM, PATH, GRAD, level, info, name, ready, stepUp, stepBack, OPEN, daysBetween, comeback, testDue, buildTest, finishTest, missed, verdict, milestone, LADDER, RUN_DONE, levelFor, finishRun, runAdvice, galloway, longRunPace, mmss, parseTime, VAR, REST, WARM, LIMIT, BUDGET, newState, dateKey, dayPlan, rounds, sessionPlan, migrate, WARM_ROUNDS, WARM_FACTOR, FACTOR, STRONG_PLUS, LAST_HEAVY, estimate, buildSession, hasFirst, target, finish, RepDetector, reps, stats };
+  const api = { MIN_ROUNDS, MAX_ROUNDS, SHORT_ROUNDS, REST_STD_MIN, WARM_MIN, PACE0, RAISE_AFTER, WARMUP, warmMove, normalRounds, pace, minutes, RUN_START, RUN_MINS, RUN_WARM, PATH, GRAD, level, info, name, ready, stepUp, stepBack, OPEN, daysBetween, comeback, testDue, buildTest, finishTest, missed, verdict, milestone, LADDER, RUN_DONE, levelFor, finishRun, runAdvice, galloway, longRunPace, mmss, parseTime, VAR, REST, WARM, LIMIT, BUDGET, newState, dateKey, dayPlan, rounds, sessionPlan, migrate, WARM_ROUNDS, WARM_FACTOR, FACTOR, STRONG_PLUS, LAST_HEAVY, estimate, buildSession, hasFirst, canSwitch, switchPush, target, finish, RepDetector, reps, stats };
   if (typeof module !== 'undefined') module.exports = api; else root.P15 = api;
 })(this);

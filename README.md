@@ -5,6 +5,7 @@ A minimal, offline Android morning routine: push-ups and squats, never more than
 - Every session has two halves. Warm-up half: the first 2 rounds, standard push-ups and squats. Heavy half: the remaining rounds, uneven push-ups and Bulgarian split squats, both sides each round. Monday, Wednesday, Friday are moderate, Tuesday, Thursday, Saturday light, Sunday is 2 easy standard rounds.
 - Energy: Exhausted (2 standard rounds), Normal and Strong (4 rounds by default; Setup offers 2, 4 or 6). Rounds are always even. A session that does not fit in 15 minutes first gets shorter rests, then fewer heavy rounds, then fewer repetitions; the two standard rounds stay.
 - One-sided exercises are done in pairs with equal repetitions on both sides.
+- Push-ups are normal by default in every round. A small "Uneven" link on the set screen turns that set into uneven push-ups (both sides, equal repetitions) and "Normal" turns it back, until the first repetition is counted.
 - Push-ups are counted by touching the marked pad with your nose (counted at first contact), by the proximity sensor, or both. Squats: do the set, tap done, correct with − and +.
 - Repetition targets come from your own capacities and rise only after two clean, comfortable sessions of the same variation.
 - Short sessions are stored as work done. The session ends by itself at 15:00.

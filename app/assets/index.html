@@ -16,7 +16,8 @@ button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line
 button:active{background:#1c1c1c}
 button.big{background:var(--acc);color:#000;border:0;font-size:22px;padding:22px;width:100%;letter-spacing:.2em}
 button.link{border:0;color:var(--mute);padding:8px 4px}
-.tabs button{padding:14px 0;font-size:14px}
+.tabs button{padding:10px 0;font-size:13px}
+.seg.mini button{padding:8px 0;font-size:12px;color:var(--mute);border-color:transparent;font-weight:400}.seg.mini button[aria-pressed=true]{color:#000;font-weight:700}
 .seg{display:flex;gap:2px}.seg button{flex:1;border-radius:0}.seg button[aria-pressed=true]{background:var(--ink);color:#000;border-color:var(--ink)}
 .day{font-size:34px;font-weight:700;line-height:1.05;text-transform:uppercase}
 .plan{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0}
@@ -158,7 +159,7 @@ const views = {
     <div class="grow tally"><div class="row sp mute up sm"><span>Days served</span><span>${st.days}</span></div>${tally(st.days)}</div>
     <div class="acc sm" id="msg">${msg}</div>
     ${due ? '<button data-a="test" id="testb">Test day: find your numbers · replaces today</button>' : ''}
-    ${resume || sun ? '' : `<div class="seg">${seg}</div>`}
+    ${resume || sun ? '' : `<div class="seg mini">${seg}</div>`}
     <button class="big" data-a="${resume ? 'resume' : 'start'}">${resume ? 'Resume' : 'Start'}</button>${tabs('home')}`;
   },
 
@@ -167,7 +168,7 @@ const views = {
     const nx = ses.steps.slice(ses.i + 1).find(x => x.t === 'set');
     const round = set ? st.round : nx ? nx.round : ses.rounds, open = set && want >= P.OPEN;
     const side = set && st.side ? (st.side === 'L' ? 'Left ' : 'Right ') + v.side : '';
-    const pad = cm && touchOn();
+    const pad = cm && touchOn(), sw = P.canSwitch(ses) ? `<button class="link" id="swapb" data-a="swap">${st.v === 'std' ? 'Uneven' : 'Normal'}</button>` : '';
     const wm = st.t === 'warm' ? P.warmMove(st.secs, left) : null, ni = nx && P.info(S, nx.v);
     const sub = open ? (cm ? 'Clean reps until your form slows. Stop before failure.' + (det ? ' <i id="dot"></i>' : '') : 'Clean reps until your form slows. Set the number, tap done.') : set ? (cm ? `Target ${want}` + (det ? ' · sensor on <i id="dot"></i>' : '') : `Do ${want}, then tap done. Slow and clean.`)
       : nx ? `Next: ${ni.name.toLowerCase()} ${nx.target}${nx.side ? ', ' + (nx.side === 'L' ? 'left ' : 'right ') + ni.side : ''}` : '';
@@ -175,9 +176,9 @@ const views = {
     const pic = wm ? F.svg(wm.k) : st.t === 'rest' && nx ? fig(nx.v) + (ni.setup && firstOf(nx) ? `<div class="sm mute" style="padding:0 16px">${ni.setup}</div>` : '') : '';
     return `<div class="row sp"><span class="up sm">${ses.test ? 'Test day' : `Round ${round} / ${ses.rounds}`}</span><b id="clock" class="up"></b></div>
     <div id="bar"><i></i></div>
-    <div id="tap"${pad ? ' class="pad" data-pad="1"' : ''}>${pad ? '<div class="padlab">NOSE ON THE PAD</div>' : ''}<div id="ex">${set ? v.name : wm ? wm.name : 'Rest'}</div><div id="side">${side}</div><div id="num"${pic ? ' style="font-size:22vw"' : ''}></div>${pic}<div class="mute">${sub}</div>${set && firstOf(st) ? `<div class="sm" id="tcue" style="color:var(--acc);margin-top:8px;padding:0 16px">${CUES[st.v]}</div>` : ''}</div>
+    <div id="tap"${pad ? ' class="pad" data-pad="1"' : ''}>${pad ? '<div class="padlab">NOSE ON THE PAD</div>' : ''}<div id="ex">${set ? v.name : wm ? wm.name : 'Rest'}</div><div id="side">${side}</div><div id="num"${pic ? ' style="font-size:22vw"' : ''}></div>${pic}<div class="mute">${sub}</div>${set && st.v === 'uneven' && !P.hasFirst(ses, st) && v.setup ? `<div class="sm mute" style="padding:6px 16px 0">${v.setup}</div>` : ''}${set && firstOf(st) ? `<div class="sm mute" id="tcue" style="margin-top:8px;padding:0 16px">${CUES[st.v]}</div>` : ''}</div>
     ${set ? `<div class="pm"><button data-a="minus" aria-label="one less">−</button><button id="doneb" data-a="done"></button><button data-a="plus" aria-label="one more">+</button></div>` : `<button data-a="skip" style="padding:20px">Skip ${st.t === 'warm' ? 'warm-up' : 'rest'}</button>`}
-    <div class="row sp"><button class="link" data-a="pause">Pause</button>${set ? '<button class="link" data-a="skip">Skip set</button>' : ''}<button class="link" data-a="finish">Finish early</button></div>
+    <div class="row sp"><button class="link" data-a="pause">Pause</button>${set ? '<button class="link" data-a="skip">Skip</button>' : ''}${sw}<button class="link" data-a="finish">Finish</button></div>
     ${paused ? '<div id="veil" data-a="pause"><div>PAUSED</div><div class="mute sm up">tap to continue</div></div>' : ''}`;
   },
 
@@ -224,7 +225,6 @@ const views = {
     const pm = (k, t, v) => `<div class="f"><span>${t}</span><span class="row"><button data-a="rset" data-x="${k},-1" aria-label="less">−</button><b class="val" id="r_${k}">${v}</b><button data-a="rset" data-x="${k},1" aria-label="more">+</button></span></div>`;
     return `<div class="row sp"><h1>RUN · WALK · RUN</h1><button class="link" data-a="go" data-x="stats">Record</button></div>
     <div><div class="acc" id="advice">${runNote || P.runAdvice(S, new Date())}</div>
-    <div class="mute sm">Easy pace: you can talk. A 3-minute brisk walk starts every run.</div>
     <div style="padding-top:8px">Run ${P.mmss(r.run)} · walk ${P.mmss(r.walk)} · ${r.mins} min</div>
     <div class="mute sm">${r.custom ? 'Your own run/walk.' : `Step ${r.level + 1} of ${P.LADDER.length}: two comfortable runs of 20+ minutes move you up.`}</div></div>
     <div class="grow scroll">
@@ -233,7 +233,7 @@ const views = {
     <details${adjOpen ? ' open' : ''}><summary class="mute up sm" style="padding:10px 0;cursor:pointer">Setup: run, walk, minutes, pace</summary>${pm('run', 'Run', P.mmss(r.run))}${pm('walk', 'Walk', P.mmss(r.walk))}${pm('mins', 'Target minutes', r.mins)}
     ${pm('pace', 'Easy pace per km', P.mmss(r.pace))}
     <label class="f"><span>or timed 1.6 km<br><span class="mute sm">pace sets the starting step</span></span><span class="row"><input id="mm" inputmode="numeric" placeholder="8:30" style="width:86px"><button data-a="rmile">Set</button></span></label>
-    ${r.custom ? '<div style="padding-top:8px"><button class="link" data-a="rreset">Back to the plan</button></div>' : ''}</details></div>
+    ${r.custom ? '<div style="padding-top:8px"><button class="link" data-a="rreset">Back to the plan</button></div>' : ''}<div class="mute sm" style="padding-top:8px">Easy pace: you can talk. A 3-minute brisk walk starts every run.</div></details></div>
     <button class="big" data-a="runStart">Start</button>${tabs('run')}`;
   },
 
@@ -288,6 +288,7 @@ function paint() {
   document.querySelector('#bar i').style.width = (100 * ses.i / ses.steps.length) + '%';
   document.getElementById('num').textContent = st.t === 'set' ? cnt : fmt(left);
   const d = document.getElementById('doneb'); if (d) d.textContent = counting(st) && cnt === 0 ? (want >= P.OPEN ? 'Skip' : `Did all ${want}`) : `Done · ${cnt}`;
+  const sb = document.getElementById('swapb'); if (sb) sb.style.visibility = cnt > 0 || busy ? 'hidden' : 'visible';
   const dot = document.getElementById('dot'); if (dot) dot.className = det && det.near() ? 'on' : '';
 }
 function enter() {
@@ -362,6 +363,8 @@ const acts = {
   minus() { if (busy) return; cnt = Math.max(0, cnt - 1); paint(); },
   done() { if (busy) return; const st = cur(); next(counting(st) && cnt === 0 ? (want >= P.OPEN ? null : want) : cnt); },
   skip() { if (!busy) next(null); },
+  // Normal <-> uneven push-ups for this set, only before its first repetition; the pair keeps equal repetitions on both sides.
+  swap() { if (busy || paused || cnt > 0 || !P.switchPush(S, S.active)) return; save(); enter(); },
   pause() { paused = !paused; lastT = Date.now(); save(); render(); },
   // Finishing in the middle of a pair: the other side is still owed, with the same repetitions.
   finish() { const st = cur(); if (!busy && st && counting(st) && st.side && cnt > 0 && !P.hasFirst(S.active, st)) return next(cnt); endWork(); },
