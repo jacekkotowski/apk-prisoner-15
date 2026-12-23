@@ -2,7 +2,7 @@
 
 For a stressed person who used to be fit. The aim is that he keeps coming back: the app shows the comeback, forgives a missed day, and never becomes one more demand.
 
-## Status: v1.3.0 (every push-up set normal by default, switch to uneven; quieter screens)
+## Status: v1.3.1 (quieter Record and Setup screens; v1.3.0: every push-up set normal by default, switch to uneven)
 
 Done: rounds 3 to 6 chosen in Setup (odd allowed, rounds 1-2 standard, 3+ heavy pairs), exhausted and Sunday as 2 easy rounds that move nothing, strong = one more round, time fitted with a learned pace and 30 s heavy rests, capacity up after 3 clean sessions, a 90 s guided joint warm-up with our own drawings and voice, the setup sentence on the rest screen, a kinder message line (missed day, Sunday, evening), an optional evening reminder, and on the Run tab: 3-minute warm-up walk, a new plan at 30/30 for 20 minutes, two-tap Stop and Discard, Stop in the notification, a run that ended without Stop restored as Run done, a shorter setup screen with Adjust folded, a battery hint, a notification permission request on the first visit. State v 3; backups v 1-3 load. The review is in `docs/review-2026-11-29.md`.
 

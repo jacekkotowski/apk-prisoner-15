@@ -200,7 +200,7 @@ const views = {
       <div class="mute sm" style="margin-top:6px">Capacity ${c} per side. ${lv >= L.length - 1 ? 'Top of the path.' : rd ? 'Ready for the next step.' : `The next step opens at ${P.GRAD}.`}</div>
       <div class="row" style="margin-top:8px">${rd ? `<button data-a="stepUp" data-x="${v}" id="up_${v}">Next step</button>` : ''}${lv > 0 ? `<button class="link" data-a="stepBack" data-x="${v}">Step back</button>` : ''}</div></div>`;
     };
-    const st = P.stats(S, new Date()), max = Math.max(1, ...st.week.map(d => d.reps));
+    const st = P.stats(S, new Date()), max = Math.max(1, ...st.week.map(d => d.reps)), pathOpen = ['uneven', 'bulg'].some(v => P.level(S, v) > 0 || P.ready(S, v));
     const best = Object.keys(P.VAR).map(k => `<tr><td>${P.name(S, k)}</td><td class="n">${S.best[k] || '–'}</td><td class="n">${S.cap[k]}</td></tr>`).join('');
     const log = S.log.slice(-14).reverse().map(e => `<tr><td>${e.date.slice(5)} ${DAYS[e.dow].slice(0, 3)}</td><td>${e.energy}${e.partial ? ', short' : ''}</td><td class="n">${P.reps(e, 'push')}</td><td class="n">${P.reps(e, 'squat')}</td><td class="n">${fmt(e.secs)}</td></tr>`).join('');
     return `<div class="row sp"><h1>RECORD</h1><button class="link" data-a="go" data-x="home">Back</button></div>
@@ -210,10 +210,12 @@ const views = {
     <div class="bars">${st.week.map(d => `<div><span>${d.reps || ''}</span><i style="height:${Math.round(d.reps / max * 82)}%"></i></div>`).join('')}</div>
     <div class="days">${st.week.map(d => `<span class="${d.today ? 't' : ''}">${DAYS[d.dow].slice(0, 2)}</span>`).join('')}</div></div>
     <table><tr><th>Exercise</th><th class="n">Best clean set</th><th class="n">Capacity</th></tr>${best}</table>
-    <div><div class="mute sm up" style="margin-bottom:2px">Path</div>
-    <div class="mute sm">Move up when you choose, once the capacity reaches ${P.GRAD}. It then restarts at half.</div>${pathBlock('uneven', 'Push-ups → one-arm push-up')}${pathBlock('bulg', 'Squats → pistol')}</div>
-    <table><tr><th>Run</th><th>Run/walk</th><th>Feel</th><th class="n">Time</th></tr>${(S.runs || []).slice(-10).reverse().map(r => `<tr><td>${r.date.slice(5)}</td><td>${P.mmss(r.run)} / ${P.mmss(r.walk)}</td><td>${r.feel}${r.done ? '' : ', short'}</td><td class="n">${fmt(r.secs)}</td></tr>`).join('') || '<tr><td colspan="4" class="mute">No runs yet.</td></tr>'}</table>
-    <table><tr><th>Day</th><th>Energy</th><th class="n">Push</th><th class="n">Squat</th><th class="n">Time</th></tr>${log || '<tr><td colspan="5" class="mute">Nothing yet.</td></tr>'}</table></div>`;
+    <details${pathOpen ? ' open' : ''}><summary class="mute up sm" style="padding:6px 0;cursor:pointer">Path · push-ups ${P.level(S, 'uneven') + 1}/${P.PATH.uneven.length} · squats ${P.level(S, 'bulg') + 1}/${P.PATH.bulg.length}</summary>
+    <div class="mute sm">Move up when you choose, once the capacity reaches ${P.GRAD}. It then restarts at half.</div>${pathBlock('uneven', 'Push-ups → one-arm push-up')}${pathBlock('bulg', 'Squats → pistol')}</details>
+    <details><summary class="mute up sm" style="padding:6px 0;cursor:pointer">Runs · ${(S.runs || []).length}</summary>
+    <table><tr><th>Run</th><th>Run/walk</th><th>Feel</th><th class="n">Time</th></tr>${(S.runs || []).slice(-10).reverse().map(r => `<tr><td>${r.date.slice(5)}</td><td>${P.mmss(r.run)} / ${P.mmss(r.walk)}</td><td>${r.feel}${r.done ? '' : ', short'}</td><td class="n">${fmt(r.secs)}</td></tr>`).join('') || '<tr><td colspan="4" class="mute">No runs yet.</td></tr>'}</table></details>
+    <details><summary class="mute up sm" style="padding:6px 0;cursor:pointer">Sessions · ${S.log.length}</summary>
+    <table><tr><th>Day</th><th>Energy</th><th class="n">Push</th><th class="n">Squat</th><th class="n">Time</th></tr>${log || '<tr><td colspan="5" class="mute">Nothing yet.</td></tr>'}</table></details></div>`;
   },
 
   run: () => {
@@ -245,17 +247,22 @@ const views = {
     <button class="link" data-a="runDiscard" id="rdisc">Discard this run</button>`; },
 
   settings: () => {
-    const sg = (k, t, o) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="mute sm up" style="margin-bottom:6px">${t}</div><div class="seg">${o.map(([v, l]) => `<button data-a="pref" data-x="${k},${v}" aria-pressed="${S.prefs[k] === v}">${l}</button>`).join('')}</div></div>`;
-    const c = (k, t) => `<label class="f"><span>${t}</span><input type="checkbox" data-p="${k}" ${S.prefs[k] ? 'checked' : ''}></label>`;
+    const sg = (k, t, o) => `<div style="padding:6px 0"><div class="mute sm" style="margin-bottom:6px">${t}</div><div class="seg">${o.map(([v, l]) => `<button data-a="pref" data-x="${k},${v}" aria-pressed="${S.prefs[k] === v}">${l}</button>`).join('')}</div></div>`;
+    const c = (k, t) => `<label class="row" style="gap:6px"><input type="checkbox" data-p="${k}" ${S.prefs[k] ? 'checked' : ''}><span>${t}</span></label>`;
+    const h = t => `<div class="mute up sm" style="margin:22px 0 4px;padding-bottom:4px;border-bottom:1px solid var(--line)">${t}</div>`;
     return `<div class="row sp"><h1>SETUP</h1><button class="link" data-a="saveSet">Save</button></div>
-    <div class="grow scroll"><div class="mute sm up" style="margin-top:6px">Capacity: clean reps in one set</div>${capForm()}${remForm()}
-    ${sg('rounds', 'Rounds on a normal day', [[3, '3'], [4, '4'], [5, '5'], [6, '6']])}<div class="mute sm" style="padding:6px 0">Rounds 1 and 2: push-ups and squats. From round 3: uneven push-ups and Bulgarian split squats, both sides. Exhausted and Sunday: 2 easy rounds. Strong: one more. Rounds that do not fit 15 minutes at your pace are dropped.</div>${sg('count', 'Count push-ups by', [['touch', 'Touch'], ['sensor', 'Sensor'], ['both', 'Both']])}${sg('sens', 'Touch sensitivity', [['normal', 'Normal'], ['high', 'High']])}
-    ${c('sound', 'Sound')}${c('vibe', 'Vibration')}${c('voice', 'Voice in workout')}
-    <p class="mute sm">Touch: put the phone on the floor and touch the marked pad with your nose; each touch is one push-up. High counts every contact. ${A.hasProx() ? 'Sensor: top edge of the phone under your face.' : 'This phone reports no proximity sensor, so push-ups are counted by touch.'}</p>
+    <div class="grow scroll"><div class="mute up sm" style="margin:6px 0 4px;padding-bottom:4px;border-bottom:1px solid var(--line)">Capacity · clean reps in one set</div>${capForm()}
+    ${h('Session')}${sg('rounds', 'Rounds on a normal day', [[3, '3'], [4, '4'], [5, '5'], [6, '6']])}
+    <div class="mute sm">Rounds 1 and 2 warm up. From round 3: push-ups and Bulgarian split squats. Exhausted and Sunday: 2 easy rounds. Strong: one more. Rounds that do not fit 15 minutes at your pace are dropped.</div>
+    ${h('Counting push-ups')}${sg('count', 'Count by', [['touch', 'Touch'], ['sensor', 'Sensor'], ['both', 'Both']])}${sg('sens', 'Touch sensitivity', [['normal', 'Normal'], ['high', 'High']])}
+    <div class="mute sm">Phone on the floor, touch the marked pad with your nose; each touch is one push-up. ${A.hasProx() ? 'Sensor: top edge of the phone under your face.' : 'No proximity sensor on this phone, so push-ups are counted by touch.'}</div>
+    ${h('Feedback')}<div class="row sp" style="padding:6px 0">${c('sound', 'Sound')}${c('vibe', 'Vibration')}${c('voice', 'Voice')}</div>
+    ${h('Reminders')}${remForm()}
+    <details style="margin-top:14px"><summary class="mute up sm" style="padding:8px 0;cursor:pointer">Backup and data</summary>
     <div class="acc sm" id="smsg"></div>
     <div class="row" style="flex-wrap:wrap"><button data-a="backup">Save backup</button><button data-a="restore" id="restore">Load backup</button><button data-a="test">Test day now</button></div>
-    <p class="mute sm">Backup is one file with your whole history. Keep it outside the phone.</p>
-    <button data-a="erase" id="erase">Erase everything</button></div>`;
+    <p class="mute sm">A backup is one file with your whole history. Keep it outside the phone.</p>
+    <button data-a="erase" id="erase">Erase everything</button></details></div>`;
   },
 };
 

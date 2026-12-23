@@ -170,7 +170,7 @@ const STUB = `window.__c=[];window.__last=localStorage.getItem('__lastjson');win
   assert.strictEqual(await txt('#ex'), 'Archer push-ups'); assert.ok((await txt('#side')).includes('working arm')); await act('finish'); await pg.click('[data-x=ok]');
   await pg.click('[data-x=stats]'); await pg.click('[data-a=stepBack]'); s = await state(); assert.deepStrictEqual([s.path.uneven, s.cap.uneven], [0, 9]); assert.ok((await txt('#app')).includes('opens at 10')); await pg.click('[data-x=home]');
   // backup: saved through the Android side; a loaded file replaces the history only after a second tap, and junk is refused
-  await pg.click('[data-x=settings]'); await act('backup'); const exp = JSON.parse(await pg.evaluate('__exp')); assert.strictEqual(exp.cap.std, 20); assert.strictEqual(exp.v, 3);
+  await pg.click('[data-x=settings]'); await pg.click('summary'); await act('backup'); const exp = JSON.parse(await pg.evaluate('__exp')); assert.strictEqual(exp.cap.std, 20); assert.strictEqual(exp.v, 3);
   await pg.evaluate('onBackup(true)'); assert.strictEqual(await txt('#smsg'), 'Backup saved.'); await pg.screenshot({ path: shot('ui_setup3.png') });
   await act('restore'); assert.ok(!(await pg.evaluate('__c')).includes('import')); await act('restore'); assert.ok((await pg.evaluate('__c')).includes('import'));
   await pg.evaluate('onImport("junk")'); assert.strictEqual(await txt('#smsg'), 'That did not work.'); assert.strictEqual((await state()).cap.std, 20);
