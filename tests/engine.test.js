@@ -1,20 +1,22 @@
 // Run: node tests/engine.test.js. No dependencies.
 const P = require('../app/assets/engine.js'), assert = require('assert');
 const day = n => new Date(2026, 10, 15 + n); // 15 Nov 2026 is a Sunday
-const st = cap => Object.assign(P.newState(), { cap: Object.assign({}, cap) });
+// most tests run with one-sided exercises switched on (prefs.sided); plain() is the default app, with them off
+const plain = cap => Object.assign(P.newState(), { cap: Object.assign({}, cap) }), st = cap => { const s = plain(cap); s.prefs.sided = true; return s; };
+// yesterday was a moderate session, so today is light
+const light = (state, d) => { state.log.push({ date: P.dateKey(day(d - 1)), dow: 1, kind: 'moderate', energy: 'normal', feel: 'ok', secs: 600, partial: false, sets: [] }); return state; };
 const C = { std: 22, uneven: 8, squat: 30, bulg: 8 };
 const run = (state, ses, short, only) => { ses.steps.forEach(q => { if (q.t === 'set') ses.done.push({ v: q.v, side: q.side, target: q.target, done: q.target - (!only || only === q.v ? short || 0 : 0), round: q.round }); }); return ses; };
 const vars = ses => [...new Set(ses.steps.filter(q => q.t === 'set').map(q => q.v))];
 // week: Monday, Wednesday, Friday moderate; Tuesday, Thursday, Saturday light; Sunday recovery. No more standard-day / uneven-day rotation.
-assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6].map(d => P.dayPlan(d).kind), ['recovery', 'moderate', 'light', 'moderate', 'light', 'moderate', 'light']);
 // the plan table: first 2 rounds standard (warm-up half, 0.6 of capacity, flat), the rest one-sided (heavy half)
 let plan = P.sessionPlan(st(C), day(1), 'normal');
-assert.deepStrictEqual(plan.map(r => [r.round, r.push, r.squat, r.tp, r.ts]), [[1, 'std', 'squat', 13, 18], [2, 'std', 'squat', 13, 18], [3, 'std', 'bulg', 15, 6], [4, 'std', 'bulg', 18, 6]]);
+assert.deepStrictEqual(plan.map(r => [r.round, r.push, r.squat, r.tp, r.ts]), [[1, 'std', 'squat', 13, 18], [2, 'std', 'squat', 13, 18], [3, 'std', 'bulg', 15, 6], [4, 'std', 'bulg', 15, 6]]);
 assert.deepStrictEqual(plan.map(r => r.up), [5, 5, 6, 6], 'the target if a set is switched to uneven push-ups');
 const C2 = { std: 22, uneven: 20, squat: 30, bulg: 20 };
 assert.deepStrictEqual(P.sessionPlan(st(C2), day(1), 'normal').slice(2).map(r => r.up), [14, 16], 'moderate: last heavy round x1.15');
-assert.deepStrictEqual(P.sessionPlan(st(C2), day(2), 'normal').slice(2).map(r => r.up), [12, 12], 'light: 0.6, no boost');
-assert.deepStrictEqual(P.sessionPlan(st(C2), day(2), 'strong').slice(2).map(r => r.up), [14, 14, 14], 'strong: +0.1 and one more round');
+assert.deepStrictEqual(P.sessionPlan(light(st(C2), 2), day(2), 'normal').slice(2).map(r => r.up), [12, 12], 'light: 0.6, no boost');
+assert.deepStrictEqual(P.sessionPlan(light(st(C2), 2), day(2), 'strong').slice(2).map(r => r.up), [13, 13, 13], 'strong: +0.05 and one more round');
 assert.deepStrictEqual(P.sessionPlan(st(C2), day(1), 'strong').slice(0, 2).map(r => r.tp), [13, 13], 'the warm-up half does not change with energy');
 // rounds on a normal day: 3 to 6, odd numbers fine; 3 = 2 standard + 1 one-sided ... 6 = 2 + 4. Exhausted and Sunday give 2; strong one more, at most 6
 const SM = { std: 10, uneven: 4, squat: 12, bulg: 4 };
@@ -28,7 +30,7 @@ assert.strictEqual(P.buildSession(st(C), day(1), 'exhausted').rounds, 2);
 assert.strictEqual(P.buildSession(st(C), day(0), 'strong').rounds, 2, 'Sunday: 2 easy rounds whatever the energy');
 // the real pace decides what fits: at the starting pace 1.15, six rounds of these capacities become 5; heavy rests never shrink below 30 s
 const six = st(C); six.prefs.rounds = 6; let s = P.buildSession(six, day(1), 'normal');
-assert.deepStrictEqual([s.wanted, s.rounds, P.minutes(six, s.steps)], [6, 5, 14]);
+assert.deepStrictEqual([s.wanted, s.rounds, P.minutes(six, s.steps)], [6, 5, 13]);
 six.pace = 1; s = P.buildSession(six, day(1), 'normal'); assert.strictEqual(s.rounds, 5);
 // a heavy session that cannot fit drops heavy rounds, never the two standard ones
 const big = st({ std: 60, uneven: 60, squat: 90, bulg: 60 }); big.prefs.rounds = 6; s = P.buildSession(big, day(1), 'normal');
@@ -75,7 +77,7 @@ assert.deepStrictEqual(['std', 'uneven', 'squat', 'bulg'].map(v => s3.cap[v]), [
 const s2 = st(C);
 P.finish(s2, run(s2, P.buildSession(s2, day(1), 'normal')), 'ok'); P.finish(s2, run(s2, P.buildSession(s2, day(3), 'normal'), 2), 'ok');
 P.finish(s2, run(s2, P.buildSession(s2, day(5), 'exhausted')), 'easy'); assert.strictEqual(s2.cap.std, 22);
-const sun = st(C); [7, 14].forEach(d => P.finish(sun, run(sun, P.buildSession(sun, day(d), 'normal')), 'easy'));
+const sun = st(C); [7, 7].forEach(d => P.finish(sun, run(sun, P.buildSession(sun, day(d), 'normal')), 'easy'));
 assert.deepStrictEqual(sun.cap, C, 'Sunday recovery never moves a capacity'); assert.deepStrictEqual(vars(P.buildSession(sun, day(7), 'strong')), ['std', 'squat']);
 // the real pace is learned from full sessions only: slower than the estimate moves it up, within its limits
 const pc = st(C), full = run(pc, P.buildSession(pc, day(1), 'normal')); full.secs = P.estimate(full.steps) * 1.5; P.finish(pc, full, 'ok');
@@ -111,6 +113,39 @@ ps.done[0].done = 0; assert.strictEqual(P.target(ps, qR), qR.target);
   const e2 = P.finish(q2, run(q2, w2), 'ok'); assert.deepStrictEqual(e2.entry.sets.filter(x => x.v === 'uneven').map(x => x.side + x.done), ['L5', 'R5']);
   assert.ok(q2.flip.uneven && P.buildSession(q2, day(3), 'normal').steps.every(x => x.v !== 'uneven'), 'normal again next time');
   const o = P.buildSession(st(C), day(1), 'normal'); delete o.plan[0].up; o.i = o.steps.findIndex(x => x.t === 'set'); assert.ok(P.switchPush(st(C), o), 'a session saved before this version can be switched');
+}
+// the default app: one-sided exercises are off, everything is plain push-ups and squats, and nothing can be switched
+{
+  const q = plain(C), w = P.buildSession(q, day(1), 'normal'); assert.deepStrictEqual(w.plan.map(x => [x.push, x.tp, x.squat, x.ts]), [['std', 13, 'squat', 18], ['std', 13, 'squat', 18], ['std', 15, 'squat', 21], ['std', 15, 'squat', 21]]);
+  w.i = 1; assert.strictEqual(P.switchPush(q, w), null); assert.deepStrictEqual(vars(P.buildTest(q, day(1))), ['std', 'squat']);
+  assert.deepStrictEqual(P.migrate({ v: 3, cap: C, log: [], prefs: { voice: false } }, day(1)).prefs.sided, false, 'off for an app that is updated');
+  for (const cap of [1, 5, 22, 60, 200]) for (const pref of [3, 6]) for (const e of ['exhausted', 'normal', 'strong']) for (const pace of [0.8, 1.8]) { const z = plain({ std: cap, uneven: cap, squat: cap * 2, bulg: cap }); z.prefs.rounds = pref; z.pace = pace; const x = P.buildSession(z, day(1), e); assert.ok(P.estimate(x.steps) * pace <= P.BUDGET && x.rounds >= 2); }
+}
+// moderate and light follow what was done, not the weekday
+{
+  const q = plain(C), seen = []; for (let d = 1; d <= 7; d++) { const x = P.buildSession(q, day(d), 'normal'); seen.push(x.kind); P.finish(q, run(q, x), 'ok'); }
+  assert.deepStrictEqual(seen, ['moderate', 'light', 'moderate', 'light', 'moderate', 'light', 'recovery']);
+  const g = plain(C); for (const d of [2, 4, 6]) { const x = P.buildSession(g, day(d), 'normal'); assert.strictEqual(x.kind, 'moderate', 'Tuesday, Thursday, Saturday only still gives real sessions'); P.finish(g, run(g, x), 'ok'); } assert.strictEqual(g.cap.std, 23);
+  const x = plain(C); P.finish(x, run(x, P.buildSession(x, day(1), 'exhausted')), 'ok'); assert.strictEqual(P.kindFor(x, day(2)), 'moderate');
+}
+// a clean light day adds no points; easy, or an open last set well past its target, counts double
+{
+  const go = (q, d, feel, extra) => { const x = P.buildSession(q, day(d), 'normal'); run(q, x); if (extra) x.done.filter(y => y.v === 'std').pop().done += extra; return P.finish(q, x, feel); };
+  const a = plain(C); go(a, 1, 'ok'); go(a, 2, 'easy'); assert.strictEqual(a.ok.std, 1);
+  const b1 = plain(C); go(b1, 1, 'easy'); go(b1, 3, 'ok'); assert.deepStrictEqual([b1.cap.std, b1.cap.squat], [23, 32]);
+  const c = plain(C); go(c, 1, 'ok', 3); assert.deepStrictEqual([c.ok.std, c.ok.squat], [2, 1]);
+  const e = plain(C); go(e, 1, 'ok', 15); assert.strictEqual(e.cap.std, 24, 'more than the capacity shown in one set: up at once, at most 10%');
+  assert.deepStrictEqual(P.buildSession(c, day(3), 'normal').steps.filter(y => y.plus).map(y => [y.v, y.round]), [['std', 4]]); assert.ok(!P.buildSession(c, day(2), 'normal').steps.some(y => y.plus));
+}
+// a short set lowers the later sets of that exercise today; two short sessions in a row lower the capacity; a break lowers it too
+{
+  const q = plain(C), x = P.buildSession(q, day(1), 'normal'), sets = x.steps.filter(y => y.t === 'set' && y.v === 'std'); x.done.push({ v: 'std', side: null, target: 13, done: 9, round: 1 });
+  assert.strictEqual(P.target(x, sets[1]), 9); x.done.push({ v: 'std', side: null, target: 9, done: 9, round: 2 }); assert.strictEqual(P.target(x, sets[2]), 9); assert.strictEqual(P.target(x, x.steps.find(y => y.v === 'squat')), 18);
+  const f2 = plain(C); [1, 3].forEach(d => { const y = P.buildSession(f2, day(d), 'normal'); run(f2, y, 4, 'std'); P.finish(f2, y, 'ok'); }); assert.deepStrictEqual([f2.cap.std, f2.cap.squat], [20, 30]);
+  const g = plain(C); P.finish(g, run(g, P.buildSession(g, day(1), 'normal')), 'ok'); assert.deepStrictEqual([7, 8, 15, 29, 57].map(d => P.layoff(g, day(d))), [1, 0.9, 0.8, 0.7, 0.6]);
+  const y = P.buildSession(g, day(15), 'normal'); assert.deepStrictEqual(y.plan.map(z => z.tp), [11, 11, 12, 12]); assert.strictEqual(g.cap.std, 22, 'nothing changes until the session is done'); const r3 = P.finish(g, run(g, y), 'ok');
+  assert.deepStrictEqual([g.cap.std, g.cap.squat], [18, 24]); assert.deepStrictEqual(r3.changes, [{ v: 'std', from: 22, to: 18 }, { v: 'squat', from: 30, to: 24 }]); assert.strictEqual(P.layoff(g, day(16)), 1);
+  g.capAt = P.dateKey(day(40)); assert.strictEqual(P.layoff(g, day(41)), 1, 'numbers set by hand are trusted');
 }
 // proximity counter: near then far is one repetition; flicker and bounces are ignored
 const d = P.RepDetector(); let n = 0; const f = (near, t) => { if (d.feed(near, t)) n++; };
@@ -184,15 +219,15 @@ const old = {
 const frozen = JSON.stringify(old), mig = P.migrate(old);
 assert.strictEqual(JSON.stringify(old), frozen, 'migrate is pure');
 assert.strictEqual(mig.v, 3); assert.strictEqual(mig.pace, P.PACE0); assert.ok(!('light' in mig.prefs) && !('detect' in mig.prefs));
-assert.deepStrictEqual(mig.prefs, { sound: true, vibe: true, voice: false, rounds: 4, count: 'both', sens: 'normal', loud: true });
+assert.deepStrictEqual(mig.prefs, { sound: true, vibe: true, voice: false, sided: false, pacer: 'normal', rounds: 4, count: 'both', sens: 'normal', loud: true });
 ['log', 'runs', 'run', 'cap', 'cap0', 'best', 'path', 'pathLog', 'testAt', 'ok', 'flip', 'hard'].forEach(k => assert.deepStrictEqual(mig[k], old[k], k));
 assert.strictEqual(P.stats(mig, day(2)).days, P.stats(old, day(2)).days); assert.deepStrictEqual([P.stats(mig, day(2)).push, P.stats(mig, day(2)).squat], [16, 24]);
 assert.deepStrictEqual(P.migrate(mig), mig, 'idempotent');
 assert.strictEqual(P.migrate(null), null); assert.strictEqual(P.migrate({ v: 4, cap: {}, log: [] }), null); assert.strictEqual(P.migrate({ cap: {}, log: [] }), null);
 const nm = P.migrate({ v: 1, cap: { std: 10, uneven: 5, squat: 15, bulg: 5 }, log: [{ date: '2026-09-01', sets: [] }], prefs: {} }, day(0)); assert.deepStrictEqual([nm.cap0, nm.testAt], [nm.cap, '2026-09-01']);
 const ns = P.migrate({ v: 1, cap: { std: 10, uneven: 5, squat: 15, bulg: 5 }, log: [] }, day(0)); assert.strictEqual(ns.testAt, P.dateKey(day(0)));
-const ms = P.buildSession(mig, day(3), 'normal'); // Wednesday: mixed, at the archer level, flipped starting side
-assert.deepStrictEqual(ms.plan.map(x => [x.push, x.tp, x.squat, x.ts]), [['std', 14, 'squat', 19], ['std', 14, 'squat', 19], ['std', 17, 'bulg', 5], ['std', 19, 'bulg', 6]]);
+mig.prefs.sided = true; mig.capAt = P.dateKey(day(2)); const ms = P.buildSession(mig, day(3), 'normal'); // Wednesday: mixed, at the archer level, flipped starting side
+assert.deepStrictEqual(ms.plan.map(x => [x.push, x.tp, x.squat, x.ts]), [['std', 14, 'squat', 19], ['std', 14, 'squat', 19], ['std', 17, 'bulg', 5], ['std', 17, 'bulg', 6]]);
 ms.i = ms.steps.findIndex(q => q.t === 'set'); P.switchPush(mig, ms); assert.strictEqual(ms.steps.find(q => q.v === 'uneven').sec, 3); assert.strictEqual(ms.steps.find(q => q.v === 'uneven').side, 'R'); assert.strictEqual(P.name(mig, 'uneven'), 'Archer push-ups');
 P.finish(mig, run(mig, ms), 'ok'); assert.strictEqual(mig.log.length, 3); assert.strictEqual(mig.cap.std, 24); // ok was 1, this clean session makes 2 of 3
 P.finish(mig, run(mig, P.buildSession(mig, day(5), 'normal')), 'ok'); assert.strictEqual(mig.cap.std, 25);

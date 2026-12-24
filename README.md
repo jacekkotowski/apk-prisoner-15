@@ -2,12 +2,12 @@
 
 A minimal, offline Android morning routine: push-ups and squats, never more than 15 minutes. No account, no network permission, no libraries.
 
-- Every session has two halves. Warm-up half: the first 2 rounds, standard push-ups and squats. Heavy half: the remaining rounds, uneven push-ups and Bulgarian split squats, both sides each round. Monday, Wednesday, Friday are moderate, Tuesday, Thursday, Saturday light, Sunday is 2 easy standard rounds.
-- Energy: Exhausted (2 standard rounds), Normal and Strong (4 rounds by default; Setup offers 2, 4 or 6). Rounds are always even. A session that does not fit in 15 minutes first gets shorter rests, then fewer heavy rounds, then fewer repetitions; the two standard rounds stay.
-- One-sided exercises are done in pairs with equal repetitions on both sides.
-- Push-ups are normal by default in every round. A small "Uneven" link on the set screen turns that set into uneven push-ups (both sides, equal repetitions) and "Normal" turns it back, until the first repetition is counted.
-- Push-ups are counted by touching the marked pad with your nose (counted at first contact), by the proximity sensor, or both. Squats: do the set, tap done, correct with − and +.
-- Repetition targets come from your own capacities and rise only after two clean, comfortable sessions of the same variation.
+- Normal push-ups and squats in rounds. The first 2 rounds are easier (warm-up half), the rest a little longer. Moderate and light days alternate by what you really did; Sunday is 2 easy rounds.
+- Energy: Exhausted (2 easy rounds), Normal (4 by default; Setup offers 3 to 6) and Strong (one more). A session that does not fit in 15 minutes gets shorter rests, then fewer rounds.
+- One-sided exercises (uneven push-ups, Bulgarian split squats) are an option in Setup, off by default. When on, they are done in pairs with equal repetitions on both sides.
+- The last push-up set of a moderate day is open ("15+"): the target is enough, clean repetitions past it count.
+- Push-ups are counted by touching the marked pad with your nose (counted at first contact), by the proximity sensor, or both. Squats are counted aloud at a steady pace, so nothing has to be tapped (Setup: off, normal, slow).
+- Targets come from your own capacities. They rise slowly when moderate sessions are clean, faster when they feel easy, and go down after two short or hard sessions or after a week or more off.
 - Short sessions are stored as work done. The session ends by itself at 15:00.
 - Two tabs, Strength and Run. Run: Galloway run-walk-run with a step plan (15/45 s up to 5 min / 30 s). Two comfortable runs of 20+ minutes move one step up. The timer speaks "Run" and "Walk" with the screen off, keeps going past the target until you stop, and lowers your music only while it speaks. Running every second day is suggested, never required.
 
@@ -15,7 +15,7 @@ A minimal, offline Android morning routine: push-ups and squats, never more than
 
 - Workout voice: counts 3, 2, 1 into the first set, announces round, exercise, side and target, and gives one short tension cue; Setup can switch it off.
 
-- Path (a section of Record): six steps from the uneven push-up to the one-arm push-up, and from the Bulgarian split squat to the pistol. You move up by choice once the capacity reaches 10; the capacity then restarts at half. The home screen has one message line: the first of resume, test day, missed day, next step, Sunday sentence, milestone, comeback.
+- Path (a section of Record, only with one-sided exercises on): six steps from the uneven push-up to the one-arm push-up, and from the Bulgarian split squat to the pistol. You move up by choice once the capacity reaches 10; the capacity then restarts at half. The home screen has one message line: the first of resume, test day, missed day, next step, Sunday sentence, milestone, comeback.
 
 ## Releases
 
