@@ -128,14 +128,11 @@ ps.done[0].done = 0; assert.strictEqual(P.target(ps, qR), qR.target);
   const g = plain(C); for (const d of [2, 4, 6]) { const x = P.buildSession(g, day(d), 'normal'); assert.strictEqual(x.kind, 'moderate', 'Tuesday, Thursday, Saturday only still gives real sessions'); P.finish(g, run(g, x), 'ok'); } assert.strictEqual(g.cap.std, 23);
   const x = plain(C); P.finish(x, run(x, P.buildSession(x, day(1), 'exhausted')), 'ok'); assert.strictEqual(P.kindFor(x, day(2)), 'moderate');
 }
-// a clean light day adds no points; easy, or an open last set well past its target, counts double
+// a clean light day adds no points; easy counts double
 {
-  const go = (q, d, feel, extra) => { const x = P.buildSession(q, day(d), 'normal'); run(q, x); if (extra) x.done.filter(y => y.v === 'std').pop().done += extra; return P.finish(q, x, feel); };
+  const go = (q, d, feel) => { const x = P.buildSession(q, day(d), 'normal'); run(q, x); return P.finish(q, x, feel); };
   const a = plain(C); go(a, 1, 'ok'); go(a, 2, 'easy'); assert.strictEqual(a.ok.std, 1);
   const b1 = plain(C); go(b1, 1, 'easy'); go(b1, 3, 'ok'); assert.deepStrictEqual([b1.cap.std, b1.cap.squat], [23, 32]);
-  const c = plain(C); go(c, 1, 'ok', 3); assert.deepStrictEqual([c.ok.std, c.ok.squat], [2, 1]);
-  const e = plain(C); go(e, 1, 'ok', 15); assert.strictEqual(e.cap.std, 24, 'more than the capacity shown in one set: up at once, at most 10%');
-  assert.deepStrictEqual(P.buildSession(c, day(3), 'normal').steps.filter(y => y.plus).map(y => [y.v, y.round]), [['std', 4]]); assert.ok(!P.buildSession(c, day(2), 'normal').steps.some(y => y.plus));
 }
 // a short set lowers the later sets of that exercise today; two short sessions in a row lower the capacity; a break lowers it too
 {
@@ -219,11 +216,12 @@ const old = {
 const frozen = JSON.stringify(old), mig = P.migrate(old);
 assert.strictEqual(JSON.stringify(old), frozen, 'migrate is pure');
 assert.strictEqual(mig.v, 3); assert.strictEqual(mig.pace, P.PACE0); assert.ok(!('light' in mig.prefs) && !('detect' in mig.prefs));
-assert.deepStrictEqual(mig.prefs, { sound: true, vibe: true, voice: false, sided: false, pacer: 'normal', rounds: 4, count: 'both', sens: 'normal', loud: true });
+assert.deepStrictEqual(mig.prefs, { sound: true, vibe: true, voice: false, sided: false, aloud: 'off', rounds: 4, count: 'both', sens: 'normal', loud: true });
 ['log', 'runs', 'run', 'cap', 'cap0', 'best', 'path', 'pathLog', 'testAt', 'ok', 'flip', 'hard'].forEach(k => assert.deepStrictEqual(mig[k], old[k], k));
 assert.strictEqual(P.stats(mig, day(2)).days, P.stats(old, day(2)).days); assert.deepStrictEqual([P.stats(mig, day(2)).push, P.stats(mig, day(2)).squat], [16, 24]);
 assert.deepStrictEqual(P.migrate(mig), mig, 'idempotent');
 assert.strictEqual(P.migrate(null), null); assert.strictEqual(P.migrate({ v: 4, cap: {}, log: [] }), null); assert.strictEqual(P.migrate({ cap: {}, log: [] }), null);
+assert.ok(!('pacer' in P.migrate(Object.assign({}, mig, { prefs: { pacer: 'normal' } })).prefs), 'the 1.4.0 squat voice setting is dropped: off');
 const nm = P.migrate({ v: 1, cap: { std: 10, uneven: 5, squat: 15, bulg: 5 }, log: [{ date: '2026-09-01', sets: [] }], prefs: {} }, day(0)); assert.deepStrictEqual([nm.cap0, nm.testAt], [nm.cap, '2026-09-01']);
 const ns = P.migrate({ v: 1, cap: { std: 10, uneven: 5, squat: 15, bulg: 5 }, log: [] }, day(0)); assert.strictEqual(ns.testAt, P.dateKey(day(0)));
 mig.prefs.sided = true; mig.capAt = P.dateKey(day(2)); const ms = P.buildSession(mig, day(3), 'normal'); // Wednesday: mixed, at the archer level, flipped starting side

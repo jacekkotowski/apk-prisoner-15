@@ -34,13 +34,13 @@ const STUB = `window.__c=[];window.__last=localStorage.getItem('__lastjson');win
   assert.ok(!(await pg.$('#c_uneven')) && !(await pg.$('#c_bulg')), 'one-sided exercises are not asked for');
   await pg.fill('#c_std', '22'); await pg.fill('#c_squat', '30');
   await pg.fill('#r_t', '06:15'); await pg.check('#r_on'); await act('setup');
-  // by default there is nothing one-sided anywhere; the switch in Setup brings it all back. The flows below use it, with the spoken squat count off
-  { const pl = await txt('.plan'); assert.ok(pl.includes('Push-ups13 · 13 · 15 · 15+') && pl.includes('Squats18 · 18 · 21 · 21') && !/Bulgarian|Uneven/.test(pl), pl); }
+  // by default there is nothing one-sided anywhere; the switch in Setup brings it all back. The flows below use it
+  { const pl = await txt('.plan'); assert.ok(pl.includes('Push-ups13 · 13 · 15 · 15') && pl.includes('Squats18 · 18 · 21 · 21') && !/Bulgarian|Uneven/.test(pl), pl); }
   await pg.screenshot({ path: shot('ui_home_plain.png') });
-  await pg.click('[data-x=settings]'); await pg.click('[data-x="sided,true"]'); await pg.click('[data-x="pacer,off"]'); await pg.fill('#c_uneven', '8'); await pg.fill('#c_bulg', '8'); await act('saveSet');
+  await pg.click('[data-x=settings]'); await pg.click('[data-x="sided,true"]'); await pg.fill('#c_uneven', '8'); await pg.fill('#c_bulg', '8'); await act('saveSet');
   // the home plan: lines per half, the books and chair text only when the heavy half is in today's session
   assert.ok((await txt('#app')).includes('Monday') && (await txt('#app')).includes('4 rounds'));
-  let plan = await txt('.plan'); assert.ok(plan.includes('Push-ups13 · 13 · 15 · 15+') && !plan.includes('Uneven') && plan.includes('Squats18 · 18') && plan.includes('Bulgarian split squats / leg6 · 6'), plan);
+  let plan = await txt('.plan'); assert.ok(plan.includes('Push-ups13 · 13 · 15 · 15') && !plan.includes('Uneven') && plan.includes('Squats18 · 18') && plan.includes('Bulgarian split squats / leg6 · 6'), plan);
   assert.ok(!(await pg.$('#setup')), 'the books text no longer sits on the home screen');
   assert.ok((await pg.$('[data-x=stats]')) && (await pg.$('[data-x=settings]')) && !(await pg.$('[data-x=path]')), 'header links: Record and Setup only');
   await pg.screenshot({ path: shot('ui_home.png') });
@@ -222,19 +222,20 @@ const STUB = `window.__c=[];window.__last=localStorage.getItem('__lastjson');win
   }
   assert.ok((await txt('.day')) === 'Done today' && (await txt('.big')) === 'Once more', 'a done day says so');
   s = await state(); assert.ok(s.cap.std > 25 || s.cap.squat > 30, 'three clean sessions raise a capacity: ' + JSON.stringify(s.cap));
-  // the default app: squats are counted aloud, the rest says what comes next, the last push-up set of a moderate day is open
+  // the default app: no set has a clock; squats wait for the tap. With the option on they are counted aloud
   await pg.evaluate(j => localStorage.setItem('p15', j), JSON.stringify(Object.assign(P.newState(), { cap: { std: 10, uneven: 3, squat: 10, bulg: 3 }, cap0: { std: 10, uneven: 3, squat: 10, bulg: 3 }, testAt: '2027-01-18' })));
   await day(2027, 0, 18); await act('start'); await act('skip'); assert.ok(!(await pg.$('#swapb')), 'no one-sided switch');
   for (let i = 0; i < 4; i++) await hit(); await act('done'); assert.ok((await pg.evaluate('__c')).includes('say:Rest. Next, squats. 6.'));
   { const l = await txt('#num'); await act('more'); assert.ok(parseInt((await txt('#num')).split(':')[1]) === (parseInt(l.split(':')[1]) + 20) % 60, 'twenty seconds more'); } await act('skip');
+  await pg.clock.runFor(60000); assert.ok((await txt('#ex')) === 'Squats' && (await txt('#side')) === '' && (await txt('#goal')).includes('Do 6, then tap done'), 'a set waits, however long it takes');
+  await act('minus'); await pg.screenshot({ path: shot('ui_squat_plain.png') }); await pg.evaluate("S.prefs.aloud = 'normal'; enter()");
   assert.ok((await txt('#side')).startsWith('Starts in') && (await txt('#num')) === '0' && (await txt('#doneb')) === 'Did all 6'); await pg.screenshot({ path: shot('ui_squat_count.png') });
   await pg.clock.runFor(9500); assert.ok((await pg.evaluate('__c')).includes('say:Go.')); await pg.clock.runFor(3200); assert.strictEqual(await txt('#num'), '1');
   await act('pause'); await pg.clock.runFor(9000); assert.strictEqual(await txt('#num'), '1', 'the count waits while paused'); await pg.click('#veil');
   await pg.clock.runFor(17000); assert.strictEqual(await txt('#ex'), 'Rest', 'six squats without a tap'); assert.ok((await pg.evaluate('__c')).includes('say:6'));
   assert.ok((await txt('#goal')).includes('push-ups 4'), 'a short set lowers the next ones today: ' + await txt('#goal')); await act('skip'); await act('done'); await act('skip'); await act('done'); await act('skip'); await act('done'); await act('skip'); await act('done'); await act('skip');
-  assert.ok((await txt('#goal')).includes('Target 4, more if clean')); for (let i = 0; i < 6; i++) await hit(); assert.strictEqual(await txt('#num'), '6', 'counts past the target'); await pg.screenshot({ path: shot('ui_open.png') });
-  await pg.clock.runFor(6500); assert.strictEqual(await txt('#ex'), 'Rest', 'the open set ends by itself'); await act('skip'); await act('done'); await pg.screenshot({ path: shot('ui_done2.png') }); await pg.click('[data-x=ok]');
-  s = await state(); assert.deepStrictEqual(s.log[0].sets.map(x => x.v[1] + x.done), ['t4', 'q6', 't4', 'q6', 't4', 'q7', 't6', 'q7']); await pg.screenshot({ path: shot('ui_done_today.png') });
+  for (let i = 0; i < 3; i++) await hit(); await pg.clock.runFor(30000); assert.ok((await txt('#ex')) === 'Push-ups' && (await txt('#num')) === '3', 'the last set waits too'); await hit(); await pg.clock.runFor(800); assert.strictEqual(await txt('#ex'), 'Rest'); await act('skip'); await act('done'); await pg.screenshot({ path: shot('ui_done2.png') }); await pg.click('[data-x=ok]');
+  s = await state(); assert.deepStrictEqual(s.log[0].sets.map(x => x.v[1] + x.done), ['t4', 'q6', 't4', 'q6', 't4', 'q7', 't4', 'q7']); await pg.screenshot({ path: shot('ui_done_today.png') });
   await pg.click('[data-x=stats]'); assert.ok(!/Bulgarian|Uneven|Path/.test(await txt('#app')), 'nothing one-sided in Record'); await pg.screenshot({ path: shot('ui_record_plain.png') });
   await pg.click('[data-x=home]'); await pg.click('[data-x=settings]'); await pg.screenshot({ path: shot('ui_settings_plain.png') });
   const fits = await pg.evaluate('document.documentElement.scrollWidth<=window.innerWidth');
