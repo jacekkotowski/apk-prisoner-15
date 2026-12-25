@@ -121,6 +121,14 @@ ps.done[0].done = 0; assert.strictEqual(P.target(ps, qR), qR.target);
   assert.deepStrictEqual(P.migrate({ v: 3, cap: C, log: [], prefs: { voice: false } }, day(1)).prefs.sided, false, 'off for an app that is updated');
   for (const cap of [1, 5, 22, 60, 200]) for (const pref of [3, 6]) for (const e of ['exhausted', 'normal', 'strong']) for (const pace of [0.8, 1.8]) { const z = plain({ std: cap, uneven: cap, squat: cap * 2, bulg: cap }); z.prefs.rounds = pref; z.pace = pace; const x = P.buildSession(z, day(1), e); assert.ok(P.estimate(x.steps) * pace <= P.BUDGET && x.rounds >= 2); }
 }
+// strong is never less than normal, whatever the numbers, rounds and pace
+for (const c of [5, 10, 16, 22, 30, 40, 60, 100]) for (const pref of [3, 4, 5, 6]) for (const pace of [0.8, 1, 1.15, 1.5, 1.8]) for (const d of [1, 2]) for (const sd of [false, true]) {
+  const z = plain({ std: c, uneven: Math.ceil(c / 3), squat: Math.round(c * 1.4), bulg: Math.ceil(c / 3) }); z.prefs.rounds = pref; z.pace = pace; z.prefs.sided = sd; if (d === 2) light(z, 2);
+  const n = P.buildSession(z, day(d), 'normal'), s = P.buildSession(z, day(d), 'strong'), sum = (x, k) => x.plan.reduce((a, r) => a + r[k], 0);
+  assert.ok(s.energy === 'strong' && s.rounds >= n.rounds && sum(s, 'tp') >= sum(n, 'tp') && sum(s, 'ts') >= sum(n, 'ts'), `strong < normal: ${c} ${pref} ${pace}`); assert.ok(P.estimate(s.steps) * pace <= P.BUDGET);
+}
+// every second day, with whatever the app offers first, makes progress
+{ const q = plain(C); for (const d of [1, 3, 5, 8, 10, 12]) { const x = P.buildSession(q, day(d), P.missed(q, day(d)) ? 'exhausted' : 'normal'); P.finish(q, run(q, x), 'ok'); } assert.deepStrictEqual([q.cap.std, q.cap.squat], [24, 34]); }
 // moderate and light follow what was done, not the weekday
 {
   const q = plain(C), seen = []; for (let d = 1; d <= 7; d++) { const x = P.buildSession(q, day(d), 'normal'); seen.push(x.kind); P.finish(q, run(q, x), 'ok'); }
@@ -173,7 +181,7 @@ const fresh = () => ({ std: 22, uneven: 8, squat: 30, bulg: 8 });
 const cs = st(fresh()); cs.cap0 = fresh(); assert.strictEqual(P.comeback(cs, ['std', 'squat']), ''); cs.cap.std = 26;
 assert.strictEqual(P.comeback(cs, ['std', 'squat']), 'Push-ups 22 → 26');
 assert.ok(!P.missed(cs, day(1))); P.finish(cs, run(cs, P.buildSession(cs, day(1), 'normal')), 'ok');
-assert.ok(!P.missed(cs, day(1)) && !P.missed(cs, day(2)) && P.missed(cs, day(3)));
+assert.ok(!P.missed(cs, day(1)) && !P.missed(cs, day(3)) && !P.missed(cs, day(4)) && P.missed(cs, day(5)));
 assert.strictEqual(P.verdict(cs, day(3)), ''); assert.ok(/^This week: 1 of 7 days\. \d+ repetitions\.$/.test(P.verdict(cs, day(7))), P.verdict(cs, day(7)));
 P.finish(cs, run(cs, P.buildSession(cs, day(8), 'exhausted')), 'ok'); assert.ok(/1 of 7 days.*Down \d+% on last week\.$/.test(P.verdict(cs, day(14))));
 assert.strictEqual(P.verdict(cs, day(28)), 'Quiet week. The next one starts tomorrow.');

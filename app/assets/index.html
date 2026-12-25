@@ -17,7 +17,6 @@ button:active{background:#1c1c1c}
 button.big{background:var(--acc);color:#000;border:0;font-size:22px;padding:22px;width:100%;letter-spacing:.2em}
 button.link{border:0;color:var(--mute);padding:8px 4px}
 .tabs button{padding:10px 0}
-button.ghost{background:none;color:var(--ink);border:1px solid var(--mute)}
 button small{display:block;font-size:14px;font-weight:400;letter-spacing:0;text-transform:none}
 .links{display:flex;gap:6px}.links button{flex:1;padding:8px 2px;color:var(--mute)}
 .seg.mini button{padding:8px 0;font-size:14px;color:var(--mute)}.seg.mini button[aria-pressed=true]{color:#000}
@@ -34,6 +33,7 @@ input[type=time]{width:160px;font-size:17px} input[type=checkbox]{width:26px;hei
 #bar{height:6px;background:var(--line)}#bar i{display:block;height:100%;background:var(--acc);width:0}
 #tap{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 #tap.pad{position:relative;border:2px dashed var(--acc);border-radius:10px;touch-action:none;margin:2px 0}
+#tap.any{border:2px solid var(--line);border-radius:10px;margin:2px 0}
 #tap.pad.hit{background:#1f1700;border-style:solid}
 .padlab{position:absolute;top:10px;left:0;right:0;text-align:center;color:var(--acc);font-size:14px;letter-spacing:.2em;font-weight:700}
 #num{font-size:44vw;line-height:.9;font-weight:700;font-variant-numeric:tabular-nums}
@@ -64,7 +64,7 @@ const A = window.Android || { hasProx: () => false, prox() {}, cue() {}, keepOn(
 const F = window.FIGS || { svg: () => '' };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const KIND = { moderate: 'moderate', light: 'light', recovery: 'easy recovery' };
-let warmK = '', S = load(), view = 'home', energy = 'normal', paused = false, cnt = 0, left = 0, det = null, busy = false, note = '', lastT = Date.now(), ticks = 0, armed = false, want = 0, lastRep = 0, runNote = '', lastCount = 0, lead = 0, idle = 0, armStep = '', adjOpen = true;
+let warmK = '', S = load(), view = 'home', energy = 'normal', paused = false, cnt = 0, left = 0, det = null, busy = false, note = '', lastT = Date.now(), ticks = 0, armed = false, want = 0, lastRep = 0, runNote = '', lastCount = 0, lead = 0, idle = 0, setAt = 0, moreOpen = false, armStep = '', adjOpen = true;
 
 function load() {
   let s = null; try { s = JSON.parse(localStorage.getItem('p15')); } catch (e) {}
@@ -105,7 +105,7 @@ const sided = () => !!S.prefs.sided, vars = () => Object.keys(P.VAR).filter(v =>
   const a = S.active; if (!a || a.date === P.dateKey(new Date())) return;
   if (a.done.length) (a.test ? P.finishTest : P.finish)(S, a, 'ok'); else S.active = null; save();
 })();
-syncLast(); if (S.cap && P.missed(S, new Date())) energy = 'exhausted'; // a missed day offers the short session; one tap changes it
+syncLast(); if (S.cap && P.missed(S, new Date())) energy = 'exhausted'; // three or more days off offer the short session; one tap changes it
 
 function tally(n) {
   const show = Math.min(n, 60), g = 46, w = 12 * g; let p = '';
@@ -158,21 +158,26 @@ const views = {
     }).join('');
     const rd = ['uneven', 'bulg'].filter(v => sided() && P.ready(S, v)), sun = ses.kind === 'recovery';
     const cb = P.comeback(S, used), due = !resume && ses.ease === 1 && P.testDue(S, now), again = !resume && st.doneToday, vd = P.verdict(S, now), ms = [7, 30, 100].includes(st.days) ? P.milestone(st.days) : '';
-    const late = now.getHours() >= 17 && !st.doneToday, cut = ses.rounds < ses.wanted;
+    const late = now.getHours() >= 17 && !st.doneToday, cut = !again && ses.rounds < ses.wanted;
     // One message line: the result of what you just did, else the first that applies.
     const msg = note || (resume ? 'Session under way. Resume it.' : due ? 'Test day is due. Your call: it replaces today.'
       : ses.ease < 1 ? `Welcome back. After ${P.away(S, now)} days off the numbers start ${Math.round(100 - ses.ease * 100)}% lower.`
-      : P.missed(S, now) && energy === 'exhausted' ? 'Welcome back. A short one counts fully.' : sun ? vd || 'Recovery day: two easy rounds. A walk or run counts too.'
+      : P.missed(S, now) && energy === 'exhausted' ? 'Welcome back. A short one counts fully.' : sun ? vd || (again ? '' : 'Recovery day: two easy rounds. A walk or run counts too.')
       : late ? 'Still today. Even two easy rounds count.' : cut ? `${ses.wanted} rounds do not fit 15 minutes at your pace: ${ses.rounds} today.`
       : rd.length ? 'Next step ready: see Record.' : vd || ms || (cb ? 'Since day 1: ' + cb : ''));
+    const today = S.log.filter(e => e.date === P.dateKey(now)), sum = f => today.reduce((a, e) => a + f(e), 0);
+    // A done day is finished: only the result, and a small way back in.
+    const head = again ? `<div class="day">Done today</div>
+    <div class="stat"><div><b>${sum(e => P.reps(e, 'push'))}</b><span class="mute sm up">push-ups</span></div><div><b>${sum(e => P.reps(e, 'squat'))}</b><span class="mute sm up">squats</span></div><div><b>${fmt(sum(e => e.secs))}</b><span class="mute sm up">time</span></div></div>`
+      : `<div><div class="day">${DAYS[ses.dow]}</div><div class="mute up sm">${KIND[ses.kind]} · ${ses.rounds} rounds · about ${P.minutes(S, ses.steps)} min</div></div>
+    <div class="plan">${lines}</div>`;
     return `<div class="row sp"><h1>PRISONER 15</h1><span><button class="link" data-a="go" data-x="stats">Record</button><button class="link" data-a="go" data-x="settings">Setup</button></span></div>
-    <div><div class="day">${again ? 'Done today' : DAYS[ses.dow]}</div><div class="mute up sm">${again ? 'If you want more: ' : ''}${KIND[ses.kind]} · ${ses.rounds} rounds · about ${P.minutes(S, ses.steps)} min</div></div>
-    <div class="plan">${lines}</div>
+    ${head}
     <div class="grow tally"><div class="row sp mute up sm"><span>Days served</span><span>${st.days}</span></div>${tally(st.days)}</div>
     <div class="acc sm" id="msg">${msg}</div>
     ${due ? '<button data-a="test" id="testb">Test day: find your numbers · replaces today</button>' : ''}
-    ${resume || sun ? '' : `<div class="seg mini">${seg}</div>`}
-    <button class="big${again ? ' ghost' : ''}" data-a="${resume ? 'resume' : 'start'}">${resume ? 'Resume' : again ? 'Once more' : 'Start'}</button>${tabs('home')}`;
+    ${resume || sun || again ? '' : `<div class="seg mini">${seg}</div>`}
+    ${again ? '<button class="link" data-a="start" id="again">Once more</button>' : `<button class="big" data-a="${resume ? 'resume' : 'start'}">${resume ? 'Resume' : 'Start'}</button>`}${tabs('home')}`;
   },
 
   work: () => {
@@ -180,15 +185,15 @@ const views = {
     const nx = ses.steps.slice(ses.i + 1).find(x => x.t === 'set');
     const round = set ? st.round : nx ? nx.round : ses.rounds, open = set && want >= P.OPEN;
     const side = set && st.side ? (st.side === 'L' ? 'Left ' : 'Right ') + v.side : '';
-    const pad = cm && touchOn(), sw = sided() && P.canSwitch(ses) ? `<button id="swapb" data-a="swap">${st.v === 'std' ? 'Uneven' : 'Normal'}</button>` : '';
+    const pad = cm && touchOn(), any = set && !cm && !open && !paced(st), sw = sided() && P.canSwitch(ses) ? `<button id="swapb" data-a="swap">${st.v === 'std' ? 'Uneven' : 'Normal'}</button>` : '';
     const wm = st.t === 'warm' ? P.warmMove(st.secs, left) : null, ni = nx && P.info(S, nx.v);
-    const sub = open ? (cm ? 'Clean reps until your form slows. Stop before failure.' + (det ? ' <i id="dot"></i>' : '') : 'Clean reps until your form slows. Set the number, tap done.') : set ? (cm ? `Target ${want}` + (det ? ' · sensor on <i id="dot"></i>' : '') : paced(st) ? `Target ${want}` : `Do ${want}, then tap done`)
+    const sub = open ? (cm ? 'Clean reps until your form slows. Stop before failure.' + (det ? ' <i id="dot"></i>' : '') : 'Clean reps until your form slows. Set the number, tap done.') : set ? (cm ? `Target ${want}` + (det ? ' · sensor on <i id="dot"></i>' : '') : paced(st) ? `Target ${want}` : `Do ${want}, then tap anywhere`)
       : nx ? `Next: ${ni.name.toLowerCase()} ${nx.target >= P.OPEN ? '' : P.target(ses, nx)}${nx.side ? ', ' + (nx.side === 'L' ? 'left ' : 'right ') + ni.side : ''}` : '';
     // Rest and warm-up show a drawing: the warm-up move, or the next exercise; its setup sentence the first time in a session.
     const pic = wm ? F.svg(wm.k) : st.t === 'rest' && nx ? fig(nx.v) + (ni.setup && firstOf(nx) ? `<div class="sm mute" style="padding:0 16px">${ni.setup}</div>` : '') : '';
-    return `<div class="row sp"><span class="up sm">${ses.test ? 'Test day' : `Round ${round} / ${ses.rounds}`}</span><b id="clock" class="up"></b></div>
+    return `<div class="row sp"><span class="up sm">${ses.test ? 'Test day' : wm ? 'Warm-up' : `Round ${round} / ${ses.rounds}`}</span><b id="clock" class="up"${set ? ' style="visibility:hidden"' : ''}></b></div>
     <div id="bar"><i></i></div>
-    <div id="tap"${pad ? ' class="pad" data-pad="1"' : ''}>${pad ? '<div class="padlab">NOSE ON THE PAD</div>' : ''}<div id="ex">${set ? v.name : wm ? wm.name : 'Rest'}</div><div id="side">${side}</div><div id="num"${pic ? ' style="font-size:22vw"' : ''}></div>${pic}<div id="goal"${open ? ' class="mute sm"' : ''}>${sub}</div>${set && st.v === 'uneven' && !P.hasFirst(ses, st) && v.setup ? `<div class="sm mute" style="padding:6px 16px 0">${v.setup}</div>` : ''}${set && firstOf(st) ? `<div class="sm mute" id="tcue" style="margin-top:8px;padding:0 16px">${CUES[st.v]}</div>` : ''}</div>
+    <div id="tap"${pad ? ' class="pad" data-pad="1"' : any ? ' class="any" data-a="tapDone"' : ''}>${pad ? '<div class="padlab">NOSE ON THE PAD</div>' : ''}<div id="ex">${set ? v.name : wm ? wm.name : 'Rest'}</div><div id="side">${side}</div><div id="num"${pic ? ' style="font-size:22vw"' : ''}></div>${pic}<div id="goal"${open ? ' class="mute sm"' : ''}>${sub}</div>${set && st.v === 'uneven' && !P.hasFirst(ses, st) && v.setup ? `<div class="sm mute" style="padding:6px 16px 0">${v.setup}</div>` : ''}${set && firstOf(st) ? `<div class="sm mute" id="tcue" style="margin-top:8px;padding:0 16px">${CUES[st.v]}</div>` : ''}</div>
     ${set ? `<div class="pm"><button data-a="minus" aria-label="one less">−</button><button id="doneb" data-a="done"></button><button data-a="plus" aria-label="one more">+</button></div>` : `<div class="pm">${st.t === 'rest' ? '<button data-a="more" style="font-size:18px">+20 s</button>' : ''}<button data-a="skip" style="flex:2;font-size:18px;padding:20px 0">${st.t === 'warm' ? 'Skip warm-up' : 'Go now'}</button></div>`}
     <div class="links"><button data-a="pause">Pause</button>${set ? '<button data-a="skip">Skip</button>' : ''}${sw}<button id="finb" data-a="finish">Finish</button></div>
     ${paused ? '<div id="veil" data-a="pause"><div>PAUSED</div><div class="mute sm up">tap to continue</div></div>' : ''}`;
@@ -266,14 +271,16 @@ const views = {
     <div class="grow scroll"><div class="mute up sm" style="margin:6px 0 4px;padding-bottom:4px;border-bottom:1px solid var(--line)">Capacity · clean reps in one set</div>${capForm()}
     ${h('Session')}${sg('rounds', 'Rounds on a normal day', [[3, '3'], [4, '4'], [5, '5'], [6, '6']])}
     <div class="mute sm">Rounds 1 and 2 warm up. From round 3 the sets are longer. Exhausted and Sunday: 2 easy rounds. Strong: one more. Rounds that do not fit 15 minutes at your pace are dropped.</div>
-    ${sg('aloud', 'Count squats aloud', [['off', 'Off'], ['normal', 'Normal'], ['slow', 'Slow']])}
-    ${sg('sided', 'One-sided exercises (harder)', [[false, 'Off'], [true, 'On']])}
-    <div class="mute sm">On: Bulgarian split squats from round 3, uneven push-ups by a switch on the set screen, and the Path in Record.</div>
-    ${h('Counting push-ups')}${sg('count', 'Count by', [['touch', 'Touch'], ['sensor', 'Sensor'], ['both', 'Both']])}${sg('sens', 'Touch sensitivity', [['normal', 'Normal'], ['high', 'High']])}
+    ${h('Counting push-ups')}${sg('count', 'Count by', [['touch', 'Touch'], ['sensor', 'Sensor'], ['both', 'Both']])}
     <div class="mute sm">Phone on the floor, touch the marked pad with your nose; each touch is one push-up. ${A.hasProx() ? 'Sensor: top edge of the phone under your face.' : 'No proximity sensor on this phone, so push-ups are counted by touch.'}</div>
     ${h('Feedback')}<div class="row sp" style="padding:6px 0">${c('sound', 'Sound')}${c('vibe', 'Vibration')}${c('voice', 'Voice')}</div>
     ${h('Reminders')}${remForm()}
-    <details style="margin-top:14px"><summary class="mute up sm" style="padding:8px 0;cursor:pointer">Backup and data</summary>
+    <details id="more" style="margin-top:14px"${moreOpen ? ' open' : ''}><summary class="mute up sm" style="padding:8px 0;cursor:pointer">More options</summary>
+    ${sg('sens', 'Touch sensitivity', [['normal', 'Normal'], ['high', 'High']])}
+    ${sg('aloud', 'Count squats aloud', [['off', 'Off'], ['normal', 'Normal'], ['slow', 'Slow']])}
+    ${sg('sided', 'One-sided exercises (harder)', [[false, 'Off'], [true, 'On']])}
+    <div class="mute sm">On: Bulgarian split squats from round 3, uneven push-ups by a switch on the set screen, and the Path in Record.</div></details>
+    <details id="data" style="margin-top:14px"><summary class="mute up sm" style="padding:8px 0;cursor:pointer">Backup and data</summary>
     <div class="acc sm" id="smsg"></div>
     <div class="row" style="flex-wrap:wrap"><button data-a="backup">Save backup</button><button data-a="restore" id="restore">Load backup</button><button data-a="test">Test day now</button></div>
     <p class="mute sm">A backup is one file with your whole history. Keep it outside the phone.</p>
@@ -316,7 +323,7 @@ function paint() {
 }
 // `lead` is the time to stand up and hear the call before the spoken squat count starts.
 function enter() {
-  const st = cur(); busy = false; armed = false; idle = 0; det = null; A.prox(false);
+  const st = cur(); busy = false; armed = false; idle = 0; setAt = Date.now(); det = null; A.prox(false);
   if (!st) return endWork();
   warmK = st.t === 'warm' ? P.warmMove(st.secs, st.secs).k : '';
   if (st.t === 'set') { want = P.target(S.active, st); cnt = counted(st) ? 0 : want >= P.OPEN ? S.cap[st.v] : want; lead = paced(st) ? (firstOf(st) && S.prefs.voice ? 9 : 4) : 0; if (counting(st) && sensorOn()) { det = P.RepDetector(); A.prox(true); } } else left = st.secs;
@@ -388,6 +395,7 @@ const acts = {
   plus() { if (counting(cur())) rep(); else { cnt++; paint(); } },
   minus() { if (busy) return; cnt = Math.max(0, cnt - 1); paint(); },
   done() { if (busy) return; const st = cur(); next(counted(st) && cnt === 0 ? (want >= P.OPEN ? null : want) : cnt); },
+  tapDone() { if (Date.now() - setAt > 1500) acts.done(); }, // a second tap on "Go now" must not finish the set
   skip() { if (!busy) next(null); },
   more() { left += 20; paint(); },
   // Normal <-> uneven push-ups for this set, only before its first repetition; the pair keeps equal repetitions on both sides.
@@ -407,7 +415,7 @@ const acts = {
     go('home');
   },
 };
-app.addEventListener('toggle', e => { if (view === 'run' && e.target.tagName === 'DETAILS') adjOpen = e.target.open; }, true); // Setup stays open while you press + and −
+app.addEventListener('toggle', e => { if (view === 'run' && e.target.tagName === 'DETAILS') adjOpen = e.target.open; if (e.target.id === 'more') moreOpen = e.target.open; }, true); // Setup stays open while you press + and −
 app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) acts[b.dataset.a](b.dataset.x); });
 // The nose pad counts at first contact, not on release, so a smeared or very short press still counts. A short gap ignores contact bounce.
 const GAP = { normal: 500, high: 250 };

@@ -117,7 +117,13 @@
   }
   // Builds today's session. To fit 15 minutes at the user's pace it shortens the warm-up and the warm-up-half rests first,
   // then drops one round at a time (always a heavy one), then lowers repetitions. Heavy rests stay at REST.
+  // Strong is never less than normal: when its longer sets would cost a round, it is the normal session instead.
   function buildSession(state, date, energy) {
+    const x = fitSession(state, date, energy); if (energy !== 'strong') return x;
+    const y = fitSession(state, date, 'normal'), sum = (z, k) => z.plan.reduce((a, r) => a + r[k], 0);
+    return x.rounds < y.rounds || sum(x, 'tp') < sum(y, 'tp') || sum(x, 'ts') < sum(y, 'ts') ? Object.assign(y, { energy, wanted: x.wanted }) : x;
+  }
+  function fitSession(state, date, energy) {
     const dow = date.getDay(), kind = kindFor(state, date), sec = {}, k = pace(state), ease = layoff(state, date);
     Object.keys(VAR).forEach(v => { sec[v] = info(state, v).sec; });
     const wanted = rounds(kind, energy, (state.prefs || {}).rounds);
@@ -214,8 +220,9 @@
     state.active = null;
     return { entry, changes };
   }
-  // Never miss twice: true when the last session is older than yesterday.
-  function missed(state, today) { const l = state.log[state.log.length - 1]; return !!l && daysBetween(l.date, dateKey(today)) >= 2; }
+  // True after BREAK_DAYS full days without a session: the short session is offered first. Training every second day is not a break.
+  const BREAK_DAYS = 3;
+  function missed(state, today) { const l = state.log[state.log.length - 1]; return !!l && daysBetween(l.date, dateKey(today)) > BREAK_DAYS; }
   // One sentence on Sunday about the week that ends today.
   function verdict(state, today) {
     if (today.getDay() !== 0 || !state.log.length) return '';
