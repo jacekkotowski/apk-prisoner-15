@@ -58,6 +58,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setBlockNetworkLoads(true); // the page itself never goes online; the INTERNET permission is only for the watch on this phone
         web.setBackgroundColor(0xFF0B0B0B);
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         web.addJavascriptInterface(new Bridge(), "Android");
@@ -74,7 +75,10 @@ public class MainActivity extends Activity implements SensorEventListener {
         RunService.restoreStaleAlarm(this);
         web.loadUrl("file:///android_asset/index.html");
         Reminder.schedule(this);
+        if (WatchService.on(this)) WatchService.apply(this);
     }
+
+    @Override protected void onResume() { super.onResume(); js("fromWatch()"); }
 
     @Override protected void onPause() {
         super.onPause();
@@ -180,6 +184,13 @@ public class MainActivity extends Activity implements SensorEventListener {
             android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*");
             runOnUiThread(() -> { try { startActivityForResult(i, 11); } catch (RuntimeException e) { js("onBackup(false)"); } });
         }
+
+        // The Garmin watch: the switch, the plan for the watch apps, and what they did.
+        @JavascriptInterface public boolean watchOn() { return WatchService.on(MainActivity.this); }
+        @JavascriptInterface public void watch(boolean on) { WatchService.prefs(MainActivity.this).edit().putBoolean("on", on).commit(); WatchService.apply(MainActivity.this); }
+        @JavascriptInterface public void watchPlan(String json) { WatchService.prefs(MainActivity.this).edit().putString("plan", json).apply(); }
+        @JavascriptInterface public String watchInbox() { return WatchService.inbox(MainActivity.this).toString(); }
+        @JavascriptInterface public void watchTaken(int n) { WatchService.taken(MainActivity.this, n); }
 
         @JavascriptInterface public String getReminder() {
             return "{\"on\":" + Reminder.on(MainActivity.this) + ",\"h\":" + Reminder.hour(MainActivity.this) + ",\"m\":" + Reminder.minute(MainActivity.this) + "}";

@@ -60,7 +60,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;p
 <script src="figures.js"></script>
 <script>
 const P = P15, app = document.getElementById('app');
-const A = window.Android || { hasProx: () => false, prox() {}, cue() {}, keepOn() {}, getReminder: () => '{"on":false,"h":6,"m":30}', setReminder() {}, runStart() {}, runStop() {}, runState: () => '{"on":false}', setLastDone() {}, exportData() {}, importData() {}, say() {}, getEvening: () => '{"on":false,"h":19,"m":0}', setEvening() {}, runLast: () => '{}', runClear() {}, askNotify() {}, openAppSettings() {} };
+const A = window.Android || { hasProx: () => false, prox() {}, cue() {}, keepOn() {}, getReminder: () => '{"on":false,"h":6,"m":30}', setReminder() {}, runStart() {}, runStop() {}, runState: () => '{"on":false}', setLastDone() {}, exportData() {}, importData() {}, say() {}, getEvening: () => '{"on":false,"h":19,"m":0}', setEvening() {}, runLast: () => '{}', runClear() {}, askNotify() {}, openAppSettings() {}, watchOn: () => false, watch() {}, watchPlan() {}, watchInbox: () => '[]', watchTaken() {} };
 const F = window.FIGS || { svg: () => '' };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const KIND = { moderate: 'moderate', light: 'light', recovery: 'easy recovery' };
@@ -72,7 +72,14 @@ function load() {
 }
 function syncLast() { const l = S.log[S.log.length - 1]; if (l) A.setLastDone(l.date); }
 const touchOn = () => S.prefs.count !== 'sensor' || !A.hasProx(), sensorOn = () => S.prefs.count !== 'touch' && A.hasProx();
-function save() { localStorage.setItem('p15', JSON.stringify(S)); }
+function save() { localStorage.setItem('p15', JSON.stringify(S)); A.watchPlan(JSON.stringify(P.watchState(S))); }
+// Enters what the watch did. An entry that cannot be entered yet (no capacities) stays, and all after it.
+function takeWatch() {
+  let a = [], n = 0; try { a = JSON.parse(A.watchInbox()); } catch (e) {}
+  while (n < a.length && P.watchTake(S, a[n])) n++;
+  if (n) { save(); syncLast(); A.watchTaken(n); note = 'From the watch: entered.'; if (view === 'home') energy = S.cap && P.missed(S, new Date()) ? 'exhausted' : 'normal'; }
+  return n > 0;
+}
 function fmt(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function cue(k) { A.cue(k, !!S.prefs.sound && !(k === 'step' && S.prefs.voice), !!S.prefs.vibe); } // the voice announces each new set, so its beep is dropped
 function say(t) { if (S.prefs.voice) A.say(t); }
@@ -105,7 +112,7 @@ const sided = () => !!S.prefs.sided, vars = () => Object.keys(P.VAR).filter(v =>
   const a = S.active; if (!a || a.date === P.dateKey(new Date())) return;
   if (a.done.length) (a.test ? P.finishTest : P.finish)(S, a, 'ok'); else S.active = null; save();
 })();
-syncLast(); if (S.cap && P.missed(S, new Date())) energy = 'exhausted'; // three or more days off offer the short session; one tap changes it
+takeWatch(); save(); syncLast(); if (S.cap && P.missed(S, new Date())) energy = 'exhausted'; // three or more days off offer the short session; one tap changes it
 
 function tally(n) {
   const show = Math.min(n, 60), g = 46, w = 12 * g; let p = '';
@@ -258,7 +265,7 @@ const views = {
 
   runDone: () => { const p = S.pendingRun; return `<h1>RUN · WALK · RUN</h1><div class="day">${p.secs >= P.RUN_DONE ? 'Run done' : 'Short run'}</div>
     <div class="stat"><div><b>${fmt(p.secs)}</b><span class="mute sm up">time</span></div><div><b>${P.mmss(p.run)}</b><span class="mute sm up">run</span></div><div><b>${P.mmss(p.walk)}</b><span class="mute sm up">walk</span></div></div>
-    <div class="mute">${p.secs >= P.RUN_DONE ? 'Counts as a run.' : 'Logged. 20 minutes or more counts as a run.'}${p.found ? ' Saved from the timer.' : ''}</div>
+    <div class="mute">${p.secs >= P.RUN_DONE ? 'Counts as a run.' : 'Logged. 20 minutes or more counts as a run.'}${p.found ? ' Saved from the timer.' : p.watch ? ' From the watch.' : ''}</div>
     <div class="grow"></div><div class="up sm mute">How did it feel?</div>
     <div class="seg">${['easy', 'ok', 'hard'].map(f => `<button data-a="runFeel" data-x="${f}" style="padding:22px 0;font-size:18px">${f}</button>`).join('')}</div>
     <button class="link" data-a="runDiscard" id="rdisc">Discard this run</button>`; },
@@ -275,6 +282,7 @@ const views = {
     <div class="mute sm">Phone on the floor, touch the marked pad with your nose; each touch is one push-up. ${A.hasProx() ? 'Sensor: top edge of the phone under your face.' : 'No proximity sensor on this phone, so push-ups are counted by touch.'}</div>
     ${h('Feedback')}<div class="row sp" style="padding:6px 0">${c('sound', 'Sound')}${c('vibe', 'Vibration')}${c('voice', 'Voice')}</div>
     ${h('Reminders')}${remForm()}
+    ${h('Garmin watch')}<label class="f"><span>Calm Strength and Calm Run</span><input type="checkbox" id="wt" data-a="watch" ${A.watchOn() ? 'checked' : ''}></label>
     <details id="more" style="margin-top:14px"${moreOpen ? ' open' : ''}><summary class="mute up sm" style="padding:8px 0;cursor:pointer">More options</summary>
     ${sg('sens', 'Touch sensitivity', [['normal', 'Normal'], ['high', 'High']])}
     ${sg('aloud', 'Count squats aloud', [['off', 'Off'], ['normal', 'Normal'], ['slow', 'Slow']])}
@@ -407,6 +415,7 @@ const acts = {
     const st = cur(); if (!busy && st && counted(st) && st.side && cnt > 0 && !P.hasFirst(S.active, st)) return next(cnt); endWork();
   },
   pref(x) { const [k, v] = x.split(','); grab(); S.prefs[k] = k === 'rounds' ? +v : k === 'sided' ? v === 'true' : v; const y = document.querySelector('.scroll').scrollTop; save(); render(); document.querySelector('.scroll').scrollTop = y; },
+  watch() { save(); A.watch(document.getElementById('wt').checked); },
   loud() { S.prefs.loud = document.getElementById('loud').checked; save(); },
   rtest() { A.runStart(3, 3, 6, !!S.prefs.loud, 0); render(); },
   feel(x) {
@@ -454,6 +463,8 @@ window.onImport = text => {
   localStorage.setItem('p15', JSON.stringify(m)); S = load(); S.active = null; S.pendingRun = null; save(); syncLast();
   energy = P.missed(S, new Date()) ? 'exhausted' : 'normal'; note = 'Backup loaded.'; go('home');
 };
+window.fromWatch = () => { if (['home', 'run', 'stats'].includes(view) && !JSON.parse(A.runState()).on && takeWatch()) render(); };
+setInterval(() => window.fromWatch(), 5000);
 window.hold = () => { if (view === 'work' && !paused) { paused = true; save(); render(); } };
 pickLast();
 window.back = () => { if (view === 'work') { if (!paused) acts.pause(); return true; } if (view === 'settings') { acts.saveSet(); return true; } if (view === 'stats' || view === 'run') { go('home'); return true; } return false; };

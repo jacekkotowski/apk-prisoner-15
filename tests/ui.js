@@ -2,7 +2,7 @@
 // Run: node tests/ui.js [output folder]. Needs Playwright for Node.
 const { chromium } = require('playwright'); const path = require('path'), assert = require('assert');
 const P = require('../app/assets/engine.js');
-const STUB = `window.__c=[];window.__last=localStorage.getItem('__lastjson');window.__rem={on:false,h:6,m:30};window.Android={hasProx:()=>true,prox:on=>__c.push('prox:'+on),cue:k=>__c.push('cue:'+k),keepOn:on=>__c.push('keepOn:'+on),
+const STUB = `window.__c=[];window.__last=localStorage.getItem('__lastjson');window.__rem={on:false,h:6,m:30};window.Android={watchOn:()=>!!window.__won,watch:on=>{window.__won=on;__c.push('watch:'+on)},watchPlan:j=>{window.__plan=j},watchInbox:()=>JSON.stringify(window.__inbox||[]),watchTaken:n=>{window.__inbox.splice(0,n)},hasProx:()=>true,prox:on=>__c.push('prox:'+on),cue:k=>__c.push('cue:'+k),keepOn:on=>__c.push('keepOn:'+on),
  runStart:(r,w,t,l,wm)=>{__c.push('run:'+r+','+w+','+t+','+l+','+wm);window.__run={on:true,phase:wm?'warm':'walk',left:12.2,elapsed:300,total:t,warm:wm}},runStop:()=>{__c.push('runStop');window.__run=null},runState:()=>JSON.stringify(window.__run||{on:false}),
  setLastDone:d=>__c.push('last:'+d),say:t=>__c.push('say:'+t),exportData:j=>{__c.push('export');window.__exp=j},importData:()=>__c.push('import'),
  getReminder:()=>JSON.stringify(__rem),setReminder:(on,h,m)=>{__rem={on,h,m};__c.push('rem:'+on+','+h+','+m)},
@@ -241,6 +241,12 @@ const STUB = `window.__c=[];window.__last=localStorage.getItem('__lastjson');win
   s = await state(); assert.deepStrictEqual(s.log[0].sets.map(x => x.v[1] + x.done), ['t4', 'q6', 't4', 'q6', 't4', 'q7', 't4', 'q7']); await pg.screenshot({ path: shot('ui_done_today.png') });
   await pg.click('[data-x=stats]'); assert.ok(!/Bulgarian|Uneven|Path/.test(await txt('#app')), 'nothing one-sided in Record'); await pg.screenshot({ path: shot('ui_record_plain.png') });
   await pg.click('[data-x=home]'); await pg.click('[data-x=settings]'); await pg.screenshot({ path: shot('ui_settings_plain.png') });
+  // the Garmin watch: the switch, and a session and a run done on the watch
+  await pg.click('#wt'); assert.ok((await pg.evaluate('__c')).includes('watch:true')); assert.ok(JSON.parse(await pg.evaluate('__plan')).push > 0, 'the plan waits for the watch');
+  await pg.evaluate("document.getElementById('wt').scrollIntoView()"); await pg.screenshot({ path: shot('ui_settings_watch.png') }); await act('saveSet');
+  const n0 = (await state()).log.length, dn = await pg.evaluate('Math.floor(Date.UTC(new Date().getFullYear(),new Date().getMonth(),new Date().getDate())/864e5)');
+  await pg.evaluate(d => { window.__inbox = [{ kind: 'strength', id: '77', day: String(d + 1), secs: '420', feel: 'ok', type: 'light', back: '0', ease: '100', plan: 'w90_p5_r30_s7', made: '5.5_7.7' }, { kind: 'run', id: '78', day: String(d + 1), secs: '1290', run: '30', walk: '30' }]; window.fromWatch(); }, dn);
+  assert.strictEqual((await state()).log.length, n0 + 1); assert.strictEqual(await pg.evaluate('__inbox.length'), 0); assert.ok((await txt('#app')).includes('From the watch')); await pg.click('[data-a=runFeel][data-x=ok]'); assert.strictEqual((await state()).runs.slice(-1)[0].secs, 1290);
   const fits = await pg.evaluate('document.documentElement.scrollWidth<=window.innerWidth');
   assert.ok(fits && !errs.length, 'layout or script errors: ' + errs);
   console.log('UI PASS'); await b.close();

@@ -86,7 +86,7 @@ public class Reminder extends BroadcastReceiver {
             nm.notify(ID_E, new Notification.Builder(c, CH_E).setSmallIcon(R.drawable.ic_stat).setContentTitle("Still today.").setContentText("Even 2 easy rounds count. Tap to start.").setContentIntent(o).setAutoCancel(true).build());
             return;
         }
-        if (!FIRE.equals(a)) { schedule(c); return; } // restart or app update
+        if (!FIRE.equals(a)) { schedule(c); if (WatchService.on(c)) WatchService.apply(c); return; } // restart or app update
         if (!on(c)) return;
         nm.createNotificationChannel(new NotificationChannel(CH, "Morning reminder", NotificationManager.IMPORTANCE_HIGH));
         PendingIntent open = PendingIntent.getActivity(c, 1, new Intent(c, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

@@ -1,6 +1,6 @@
 # Prisoner 15
 
-A minimal, offline Android morning routine: push-ups and squats, never more than 15 minutes. No account, no network permission, no libraries.
+A minimal, offline Android morning routine: push-ups and squats, never more than 15 minutes. No account, no libraries, nothing goes online. It can work together with Calm Strength and Calm Run on a Garmin watch ("Garmin watch" in Setup, off by default).
 
 - Normal push-ups and squats in rounds. The first 2 rounds are easier (warm-up half), the rest a little longer. Moderate and light days alternate by what you really did; Sunday is 2 easy rounds.
 - Energy: Exhausted (2 easy rounds), Normal (4 by default; Setup offers 3 to 6) and Strong (one more). A session that does not fit in 15 minutes gets shorter rests, then fewer rounds.

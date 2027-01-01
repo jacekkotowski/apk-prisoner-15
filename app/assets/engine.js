@@ -285,6 +285,43 @@
     const days = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()) - new Date(y, m - 1, d)) / 864e5);
     return days <= 0 ? 'Ran today.' : days === 1 ? 'Ran yesterday. Every second day is enough; your call.' : 'Run day.';
   }
+  // ---- The Garmin watch (1.5.0). The watch apps Calm Strength and Calm Run (repository garmin-watchface) work alone with the same rules for a
+  // normal day (strength/source/Rules.mc there: change both together). watchState is what they need to know, watchTake enters what they did.
+  const dayNo = k => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; }, keyOf = n => new Date(n * 864e5).toISOString().slice(0, 10);
+  function runTimes(state) { const r = state.run; return r && r.custom && r.run > 0 && r.walk > 0 ? [r.run, r.walk] : LADDER[r && r.level != null ? r.level : RUN_START]; }
+  function watchState(state) {
+    const [run, walk] = runTimes(state), out = { run, walk, warm: RUN_WARM }, c = state.cap; if (!c) return out;
+    const log = state.log || [], last = log[log.length - 1], hard = log.filter(e => (e.kind === 'moderate' || e.kind === 'test') && e.energy !== 'exhausted').pop(), no = k => k ? dayNo(k) : 0;
+    return Object.assign(out, { push: c.std, squat: c.squat, okp: state.ok.std || 0, oks: state.ok.squat || 0, hp: state.hard.std || 0, hs: state.hard.squat || 0, rounds: normalRounds((state.prefs || {}).rounds), pace: Math.round(pace(state) * 100),
+      last: no(last && last.date), hard: no(hard && hard.date), from: Math.max(no(last && last.date), no(state.capAt)) });
+  }
+  // d: the fields the watch sent, all text. Returns false when it cannot be entered yet (no capacities), true when it is done with, also when it was entered before or makes no sense.
+  function watchTake(state, d) {
+    const id = String(d.id || ''), day = +d.day, secs = Math.round(+d.secs); if (!/^\d{1,12}$/.test(id) || !(day > 15000 && day < 60000) || !(secs >= 0 && secs < 1e5)) return true;
+    const ids = state.watch = state.watch || []; if (ids.includes(id)) return true;
+    const date = keyOf(day);
+    if (d.kind === 'run') {
+      const run = +d.run, walk = +d.walk; if (!(run > 0 && walk > 0 && secs >= 60)) return true;
+      if (!state.run) state.run = { pace: 420, mins: RUN_MINS, custom: false, level: RUN_START };
+      const level = LADDER.findIndex(x => x[0] === run && x[1] === walk), r = { date, secs, run, walk, level: level < 0 ? state.run.level : level, custom: level < 0, watch: true };
+      if (state.pendingRun) finishRun(state, Object.assign(r, { feel: 'ok' })); else state.pendingRun = r; // one run can still be asked about: how did it feel?
+    } else if (d.kind === 'strength') {
+      if (!state.cap) return false;
+      const steps = [], done = []; let round = 1, sets = 0;
+      for (const x of String(d.plan).split('_')) {
+        const m = /^([wpsr])(\d{1,4})$/.exec(x); if (!m) return true; const n = +m[2];
+        if (m[1] === 'w' || m[1] === 'r') steps.push({ t: m[1] === 'w' ? 'warm' : 'rest', secs: n });
+        else { round = Math.floor(sets++ / 2) + 1; const v = m[1] === 'p' ? 'std' : 'squat'; steps.push({ t: 'set', v, side: null, target: n, round, sec: VAR[v].sec }); }
+      }
+      const plan = steps.filter(s => s.t === 'set');
+      for (const x of String(d.made).split('_')) { const m = /^(\d{1,3})\.(\d{1,3})$/.exec(x), s = plan[done.length]; if (!m || !s) return true; done.push({ v: s.v, side: null, target: +m[1], done: +m[2], round: s.round }); }
+      const kind = ['moderate', 'light', 'recovery'].includes(d.type) ? d.type : 'light', feel = ['easy', 'ok', 'hard'].includes(d.feel) ? d.feel : 'ok', active = state.active;
+      finish(state, { date, dow: new Date(day * 864e5).getUTCDay(), kind, energy: d.back === '1' ? 'exhausted' : 'normal', ease: Math.min(1, Math.max(0.1, +d.ease / 100 || 1)), steps, done, secs }, feel);
+      state.active = active; state.log[state.log.length - 1].watch = true; state.log.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    } else return true;
+    ids.push(id); if (ids.length > 60) ids.shift();
+    return true;
+  }
   // The only place an old state is upgraded. Pure: returns an upgraded copy, or null when the data is not a Prisoner 15 state (v 1, 2 or 3).
   // v1 (up to v1.0.0) -> v2 (v1.1.0): drops the ladder and step-detection prefs. The log, runs, capacities, best sets, paths and test date are kept as they are.
   // v2 -> v3 (v1.2.0): rounds 3 to 6 (2 becomes 3), the learned pace starts at PACE0, a run plan that was never used starts at 30/30 for 20 minutes.
@@ -298,6 +335,6 @@
     if (s.cap && !s.testAt) s.testAt = s.log.length ? s.log[0].date : dateKey(today || new Date());
     return s;
   }
-  const api = { kindFor, away, layoff, MIN_ROUNDS, MAX_ROUNDS, SHORT_ROUNDS, REST_STD_MIN, WARM_MIN, PACE0, RAISE_AFTER, WARMUP, warmMove, normalRounds, pace, minutes, RUN_START, RUN_MINS, RUN_WARM, PATH, GRAD, level, info, name, ready, stepUp, stepBack, OPEN, daysBetween, comeback, testDue, buildTest, finishTest, missed, verdict, milestone, LADDER, RUN_DONE, levelFor, finishRun, runAdvice, galloway, longRunPace, mmss, parseTime, VAR, REST, WARM, LIMIT, BUDGET, newState, dateKey, rounds, sessionPlan, migrate, WARM_ROUNDS, WARM_FACTOR, FACTOR, STRONG_PLUS, LAST_HEAVY, estimate, buildSession, hasFirst, canSwitch, switchPush, target, finish, RepDetector, reps, stats };
+  const api = { watchState, watchTake, kindFor, away, layoff, MIN_ROUNDS, MAX_ROUNDS, SHORT_ROUNDS, REST_STD_MIN, WARM_MIN, PACE0, RAISE_AFTER, WARMUP, warmMove, normalRounds, pace, minutes, RUN_START, RUN_MINS, RUN_WARM, PATH, GRAD, level, info, name, ready, stepUp, stepBack, OPEN, daysBetween, comeback, testDue, buildTest, finishTest, missed, verdict, milestone, LADDER, RUN_DONE, levelFor, finishRun, runAdvice, galloway, longRunPace, mmss, parseTime, VAR, REST, WARM, LIMIT, BUDGET, newState, dateKey, rounds, sessionPlan, migrate, WARM_ROUNDS, WARM_FACTOR, FACTOR, STRONG_PLUS, LAST_HEAVY, estimate, buildSession, hasFirst, canSwitch, switchPush, target, finish, RepDetector, reps, stats };
   if (typeof module !== 'undefined') module.exports = api; else root.P15 = api;
 })(this);

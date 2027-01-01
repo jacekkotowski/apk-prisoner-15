@@ -242,4 +242,20 @@ const v2 = { v: 2, cap: { std: 10, uneven: 5, squat: 15, bulg: 5 }, log: [{ date
 const m2 = P.migrate(v2); assert.deepStrictEqual([m2.v, m2.prefs.rounds, m2.run.level, m2.run.run, m2.run.walk, m2.run.mins], [3, 3, 1, 30, 30, 20]); assert.deepStrictEqual(m2.log, v2.log);
 assert.strictEqual(P.migrate(Object.assign({}, v2, { prefs: { rounds: 6 }, runs: [{ date: '2026-11-21', secs: 1300, run: 60, walk: 30, feel: 'ok', done: true }] })).run.level, 3);
 assert.deepStrictEqual(P.migrate(m2), m2, 'v3 idempotent'); m2.run.mins = 45; assert.strictEqual(P.migrate(m2).run.mins, 45);
+// The Garmin watch: what it is told, and entering what it did gives the same state as doing it on the phone
+{
+  const a = P.newState(); assert.deepStrictEqual(P.watchState(a), { run: 30, walk: 30, warm: 180 }, 'no capacities yet: only the run');
+  const no = k => { const [y, m, d] = k.split('-').map(Number); return String(Date.UTC(y, m - 1, d) / 864e5); };
+  assert.strictEqual(P.watchTake(a, { kind: 'strength', id: '1', day: '20800', secs: '500', plan: 'p6', made: '6.6' }), false, 'waits for the capacities');
+  a.cap = { std: 20, uneven: 5, squat: 30, bulg: 5 }; a.capAt = P.dateKey(day(0)); const b = JSON.parse(JSON.stringify(a));
+  const ses = P.buildSession(a, day(1), 'normal'), w = P.watchState(a); assert.deepStrictEqual([w.push, w.squat, w.rounds, w.pace, w.last, w.hard], [20, 30, 4, 115, 0, 0]);
+  P.finish(a, run(a, ses), 'easy'); const sets = a.log[0].sets;
+  const d = { kind: 'strength', id: '1760000000', day: no(P.dateKey(day(1))), secs: String(a.log[0].secs), feel: 'easy', type: ses.kind, back: '0', ease: '100', plan: ses.steps.map(x => x.t === 'set' ? (x.v === 'std' ? 'p' : 's') + x.target : x.t[0] + x.secs).join('_'), made: sets.map(x => x.target + '.' + x.done).join('_') };
+  b.active = { i: 3 }; assert.ok(P.watchTake(b, d) && P.watchTake(b, d)); assert.strictEqual(b.log.length, 1, 'sent twice, entered once'); assert.deepStrictEqual(b.active, { i: 3 }, 'a session open on the phone stays');
+  assert.ok(b.log[0].watch); delete b.log[0].watch; ['log', 'cap', 'ok', 'hard', 'pace'].forEach(k => assert.deepStrictEqual(b[k], a[k], k)); assert.deepStrictEqual(P.migrate(JSON.parse(JSON.stringify(b))).watch, ['1760000000']);
+  for (const bad of [{}, { id: 'x' }, Object.assign({}, d, { id: '5', plan: 'z9' }), Object.assign({}, d, { id: '6', made: '1' }), Object.assign({}, d, { id: '7', day: '9e9' }), { kind: 'run', id: '8', day: '20800', secs: '30', run: '30', walk: '30' }]) assert.strictEqual(P.watchTake(b, bad), true); assert.strictEqual(b.log.length, 1, 'nonsense is dropped');
+  const r = { kind: 'run', day: '20800', secs: '1300', run: '30', walk: '30' };
+  P.watchTake(b, Object.assign({ id: '10' }, r)); assert.ok(b.pendingRun && b.pendingRun.watch && b.pendingRun.level === 1 && !(b.runs || []).length, 'asks how it felt');
+  P.watchTake(b, Object.assign({ id: '11' }, r)); assert.strictEqual(b.runs.length, 1); assert.ok(b.runs[0].done);
+}
 console.log('ENGINE PASS');
